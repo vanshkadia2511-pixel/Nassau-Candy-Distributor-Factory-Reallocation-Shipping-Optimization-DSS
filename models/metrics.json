@@ -1,0 +1,944 @@
+{
+  "target": "lead_time_days",
+  "features": {
+    "categorical": [
+      "Ship Mode",
+      "Region",
+      "Division",
+      "current_factory",
+      "Product ID",
+      "Country/Region"
+    ],
+    "numeric": [
+      "Units",
+      "Sales",
+      "haversine_km",
+      "order_month",
+      "order_dow",
+      "order_is_weekend",
+      "is_holiday_peak"
+    ],
+    "excluded_leakage_columns": [
+      "Ship Date",
+      "ship_date_raw",
+      "orig_ship_date",
+      "raw_lead_time_days",
+      "lead_time_days",
+      "Order ID",
+      "oid_year"
+    ]
+  },
+  "validation_strategy": {
+    "cv": "TimeSeriesSplit(n_splits=5) sorted by orig_order_date",
+    "holdout_train_years": "2021-2023",
+    "holdout_test_year": "2024",
+    "train_rows": 6815,
+    "test_rows": 3379,
+    "base_order_overlap": 0
+  },
+  "best_model_holdout": "Ship-Mode Baseline",
+  "rmse_improvement_over_baseline_days": 0.0,
+  "scientific_interpretation": "Tree ensembles and Linear Regression perform virtually identically to the 4-level Ship-Mode Mean Baseline (delta RMSE ~0.00-0.02 days). This proves historical Ship Date - Order Date variation is driven by service tier rather than factory, product, or geographic distance.",
+  "models": {
+    "Ship-Mode Baseline": {
+      "cv_mean": {
+        "mae": 0.814,
+        "rmse": 0.9999,
+        "r2": 0.6767
+      },
+      "cv_std": {
+        "mae": 0.0125,
+        "rmse": 0.0154,
+        "r2": 0.0175
+      },
+      "cv_folds": [
+        {
+          "mae": 0.8225,
+          "rmse": 1.0117,
+          "r2": 0.6443
+        },
+        {
+          "mae": 0.79,
+          "rmse": 0.9748,
+          "r2": 0.6849
+        },
+        {
+          "mae": 0.8187,
+          "rmse": 1.0012,
+          "r2": 0.6923
+        },
+        {
+          "mae": 0.8247,
+          "rmse": 1.0188,
+          "r2": 0.6729
+        },
+        {
+          "mae": 0.8143,
+          "rmse": 0.9928,
+          "r2": 0.6892
+        }
+      ],
+      "holdout_2024": {
+        "mae": 0.8221,
+        "rmse": 1.0071,
+        "r2": 0.68
+      },
+      "q90_abs_error_days": 1.7662,
+      "residual_summary": {
+        "mean": 0.0241,
+        "std": 1.0068,
+        "p5": -1.2338,
+        "p50": -0.0306,
+        "p95": 2.0189
+      },
+      "permutation_importance": [
+        {
+          "feature": "Ship Mode",
+          "importance_mean": 1.29524,
+          "importance_std": 0.02157
+        },
+        {
+          "feature": "Region",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "Division",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "current_factory",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "Product ID",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "Country/Region",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "Units",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "Sales",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "haversine_km",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "order_month",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "order_dow",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "order_is_weekend",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "is_holiday_peak",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        }
+      ],
+      "subgroup_mae": {
+        "Ship Mode": [
+          {
+            "Ship Mode": "Second Class",
+            "n": 666,
+            "mae": 1.0574,
+            "bias": 0.0109
+          },
+          {
+            "Ship Mode": "Standard Class",
+            "n": 1949,
+            "mae": 0.8446,
+            "bias": 0.0482
+          },
+          {
+            "Ship Mode": "First Class",
+            "n": 576,
+            "mae": 0.711,
+            "bias": -0.0468
+          },
+          {
+            "Ship Mode": "Same Day",
+            "n": 188,
+            "mae": 0.0956,
+            "bias": 0.0385
+          }
+        ],
+        "Region": [
+          {
+            "Region": "Pacific",
+            "n": 1112,
+            "mae": 0.8428,
+            "bias": 0.0028
+          },
+          {
+            "Region": "Atlantic",
+            "n": 965,
+            "mae": 0.8295,
+            "bias": 0.0281
+          },
+          {
+            "Region": "Gulf",
+            "n": 518,
+            "mae": 0.8099,
+            "bias": -0.0013
+          },
+          {
+            "Region": "Interior",
+            "n": 784,
+            "mae": 0.7917,
+            "bias": 0.0662
+          }
+        ],
+        "current_factory": [
+          {
+            "current_factory": "Wicked Choccy's",
+            "n": 1375,
+            "mae": 0.8395,
+            "bias": 0.056
+          },
+          {
+            "current_factory": "Lot's O' Nuts",
+            "n": 1882,
+            "mae": 0.8134,
+            "bias": 0.0005
+          },
+          {
+            "current_factory": "Sugar Shack",
+            "n": 12,
+            "mae": 0.7755,
+            "bias": 0.3711
+          },
+          {
+            "current_factory": "Secret Factory",
+            "n": 84,
+            "mae": 0.7732,
+            "bias": -0.0216
+          },
+          {
+            "current_factory": "The Other Factory",
+            "n": 26,
+            "mae": 0.7108,
+            "bias": 0.0302
+          }
+        ],
+        "Division": [
+          {
+            "Division": "Chocolate",
+            "n": 3257,
+            "mae": 0.8244,
+            "bias": 0.024
+          },
+          {
+            "Division": "Other",
+            "n": 107,
+            "mae": 0.7607,
+            "bias": -0.0097
+          },
+          {
+            "Division": "Sugar",
+            "n": 15,
+            "mae": 0.7558,
+            "bias": 0.2974
+          }
+        ]
+      }
+    },
+    "Linear Regression": {
+      "cv_mean": {
+        "mae": 0.8269,
+        "rmse": 1.0074,
+        "r2": 0.6718
+      },
+      "cv_std": {
+        "mae": 0.0102,
+        "rmse": 0.0149,
+        "r2": 0.0189
+      },
+      "cv_folds": [
+        {
+          "mae": 0.838,
+          "rmse": 1.0235,
+          "r2": 0.636
+        },
+        {
+          "mae": 0.8085,
+          "rmse": 0.9876,
+          "r2": 0.6766
+        },
+        {
+          "mae": 0.8334,
+          "rmse": 1.0135,
+          "r2": 0.6847
+        },
+        {
+          "mae": 0.8301,
+          "rmse": 1.0206,
+          "r2": 0.6717
+        },
+        {
+          "mae": 0.8244,
+          "rmse": 0.9918,
+          "r2": 0.6898
+        }
+      ],
+      "holdout_2024": {
+        "mae": 0.8288,
+        "rmse": 1.0076,
+        "r2": 0.6797
+      },
+      "q90_abs_error_days": 1.717,
+      "residual_summary": {
+        "mean": 0.0226,
+        "std": 1.0074,
+        "p5": -1.2469,
+        "p50": -0.0484,
+        "p95": 1.9457
+      },
+      "permutation_importance": [
+        {
+          "feature": "Ship Mode",
+          "importance_mean": 1.29969,
+          "importance_std": 0.02257
+        },
+        {
+          "feature": "Country/Region",
+          "importance_mean": 0.00307,
+          "importance_std": 0.00077
+        },
+        {
+          "feature": "current_factory",
+          "importance_mean": 0.00277,
+          "importance_std": 0.00066
+        },
+        {
+          "feature": "Product ID",
+          "importance_mean": 0.00171,
+          "importance_std": 0.00183
+        },
+        {
+          "feature": "order_month",
+          "importance_mean": 0.0011,
+          "importance_std": 0.00056
+        },
+        {
+          "feature": "Sales",
+          "importance_mean": 0.0009,
+          "importance_std": 0.00031
+        },
+        {
+          "feature": "order_dow",
+          "importance_mean": 0.00083,
+          "importance_std": 0.00029
+        },
+        {
+          "feature": "is_holiday_peak",
+          "importance_mean": 0.00029,
+          "importance_std": 0.00013
+        },
+        {
+          "feature": "order_is_weekend",
+          "importance_mean": 1e-05,
+          "importance_std": 0.00026
+        },
+        {
+          "feature": "haversine_km",
+          "importance_mean": -2e-05,
+          "importance_std": 1e-05
+        },
+        {
+          "feature": "Units",
+          "importance_mean": -3e-05,
+          "importance_std": 0.00031
+        },
+        {
+          "feature": "Division",
+          "importance_mean": -0.00013,
+          "importance_std": 4e-05
+        },
+        {
+          "feature": "Region",
+          "importance_mean": -0.00044,
+          "importance_std": 0.00033
+        }
+      ],
+      "subgroup_mae": {
+        "Ship Mode": [
+          {
+            "Ship Mode": "Second Class",
+            "n": 666,
+            "mae": 1.0551,
+            "bias": 0.0118
+          },
+          {
+            "Ship Mode": "Standard Class",
+            "n": 1949,
+            "mae": 0.8529,
+            "bias": 0.046
+          },
+          {
+            "Ship Mode": "First Class",
+            "n": 576,
+            "mae": 0.7147,
+            "bias": -0.044
+          },
+          {
+            "Ship Mode": "Same Day",
+            "n": 188,
+            "mae": 0.1275,
+            "bias": 0.0229
+          }
+        ],
+        "Region": [
+          {
+            "Region": "Pacific",
+            "n": 1112,
+            "mae": 0.8545,
+            "bias": -0.0312
+          },
+          {
+            "Region": "Atlantic",
+            "n": 965,
+            "mae": 0.8321,
+            "bias": 0.0737
+          },
+          {
+            "Region": "Gulf",
+            "n": 518,
+            "mae": 0.8125,
+            "bias": 0.0044
+          },
+          {
+            "Region": "Interior",
+            "n": 784,
+            "mae": 0.7992,
+            "bias": 0.0479
+          }
+        ],
+        "current_factory": [
+          {
+            "current_factory": "Wicked Choccy's",
+            "n": 1375,
+            "mae": 0.8434,
+            "bias": 0.0458
+          },
+          {
+            "current_factory": "Sugar Shack",
+            "n": 12,
+            "mae": 0.8276,
+            "bias": 0.4035
+          },
+          {
+            "current_factory": "The Other Factory",
+            "n": 26,
+            "mae": 0.8208,
+            "bias": 0.1248
+          },
+          {
+            "current_factory": "Lot's O' Nuts",
+            "n": 1882,
+            "mae": 0.8203,
+            "bias": -0.0016
+          },
+          {
+            "current_factory": "Secret Factory",
+            "n": 84,
+            "mae": 0.7833,
+            "bias": 0.1004
+          }
+        ],
+        "Division": [
+          {
+            "Division": "Sugar",
+            "n": 15,
+            "mae": 0.9888,
+            "bias": 0.2755
+          },
+          {
+            "Division": "Chocolate",
+            "n": 3257,
+            "mae": 0.8301,
+            "bias": 0.0184
+          },
+          {
+            "Division": "Other",
+            "n": 107,
+            "mae": 0.7686,
+            "bias": 0.1158
+          }
+        ]
+      }
+    },
+    "Random Forest": {
+      "cv_mean": {
+        "mae": 0.8355,
+        "rmse": 1.0177,
+        "r2": 0.665
+      },
+      "cv_std": {
+        "mae": 0.0153,
+        "rmse": 0.0215,
+        "r2": 0.0218
+      },
+      "cv_folds": [
+        {
+          "mae": 0.8465,
+          "rmse": 1.0403,
+          "r2": 0.6239
+        },
+        {
+          "mae": 0.8099,
+          "rmse": 0.9872,
+          "r2": 0.6769
+        },
+        {
+          "mae": 0.8481,
+          "rmse": 1.0326,
+          "r2": 0.6727
+        },
+        {
+          "mae": 0.8472,
+          "rmse": 1.0317,
+          "r2": 0.6645
+        },
+        {
+          "mae": 0.8257,
+          "rmse": 0.9966,
+          "r2": 0.6868
+        }
+      ],
+      "holdout_2024": {
+        "mae": 0.839,
+        "rmse": 1.0152,
+        "r2": 0.6748
+      },
+      "q90_abs_error_days": 1.6213,
+      "residual_summary": {
+        "mean": 0.0156,
+        "std": 1.0151,
+        "p5": -1.2924,
+        "p50": -0.0524,
+        "p95": 1.9494
+      },
+      "permutation_importance": [
+        {
+          "feature": "Ship Mode",
+          "importance_mean": 1.29132,
+          "importance_std": 0.02274
+        },
+        {
+          "feature": "Country/Region",
+          "importance_mean": 0.00522,
+          "importance_std": 0.00103
+        },
+        {
+          "feature": "haversine_km",
+          "importance_mean": 0.00308,
+          "importance_std": 0.00232
+        },
+        {
+          "feature": "Product ID",
+          "importance_mean": 0.0011,
+          "importance_std": 0.00067
+        },
+        {
+          "feature": "order_dow",
+          "importance_mean": -6e-05,
+          "importance_std": 0.00115
+        },
+        {
+          "feature": "Division",
+          "importance_mean": -0.00012,
+          "importance_std": 7e-05
+        },
+        {
+          "feature": "order_is_weekend",
+          "importance_mean": -0.00024,
+          "importance_std": 6e-05
+        },
+        {
+          "feature": "current_factory",
+          "importance_mean": -0.00029,
+          "importance_std": 0.00023
+        },
+        {
+          "feature": "Units",
+          "importance_mean": -0.00032,
+          "importance_std": 0.00017
+        },
+        {
+          "feature": "order_month",
+          "importance_mean": -0.00066,
+          "importance_std": 0.0017
+        },
+        {
+          "feature": "Sales",
+          "importance_mean": -0.00079,
+          "importance_std": 0.00031
+        },
+        {
+          "feature": "is_holiday_peak",
+          "importance_mean": -0.00112,
+          "importance_std": 0.00027
+        },
+        {
+          "feature": "Region",
+          "importance_mean": -0.00206,
+          "importance_std": 0.00204
+        }
+      ],
+      "subgroup_mae": {
+        "Ship Mode": [
+          {
+            "Ship Mode": "Second Class",
+            "n": 666,
+            "mae": 1.073,
+            "bias": 0.0013
+          },
+          {
+            "Ship Mode": "Standard Class",
+            "n": 1949,
+            "mae": 0.8639,
+            "bias": 0.0419
+          },
+          {
+            "Ship Mode": "First Class",
+            "n": 576,
+            "mae": 0.7245,
+            "bias": -0.061
+          },
+          {
+            "Ship Mode": "Same Day",
+            "n": 188,
+            "mae": 0.1027,
+            "bias": 0.0283
+          }
+        ],
+        "Region": [
+          {
+            "Region": "Pacific",
+            "n": 1112,
+            "mae": 0.8591,
+            "bias": -0.0265
+          },
+          {
+            "Region": "Atlantic",
+            "n": 965,
+            "mae": 0.8439,
+            "bias": 0.0608
+          },
+          {
+            "Region": "Gulf",
+            "n": 518,
+            "mae": 0.8282,
+            "bias": -0.0068
+          },
+          {
+            "Region": "Interior",
+            "n": 784,
+            "mae": 0.8114,
+            "bias": 0.0345
+          }
+        ],
+        "current_factory": [
+          {
+            "current_factory": "Wicked Choccy's",
+            "n": 1375,
+            "mae": 0.8484,
+            "bias": 0.0463
+          },
+          {
+            "current_factory": "Lot's O' Nuts",
+            "n": 1882,
+            "mae": 0.8362,
+            "bias": -0.013
+          },
+          {
+            "current_factory": "Sugar Shack",
+            "n": 12,
+            "mae": 0.8072,
+            "bias": 0.4113
+          },
+          {
+            "current_factory": "The Other Factory",
+            "n": 26,
+            "mae": 0.7844,
+            "bias": 0.089
+          },
+          {
+            "current_factory": "Secret Factory",
+            "n": 84,
+            "mae": 0.7675,
+            "bias": 0.0756
+          }
+        ],
+        "Division": [
+          {
+            "Division": "Chocolate",
+            "n": 3257,
+            "mae": 0.8414,
+            "bias": 0.012
+          },
+          {
+            "Division": "Other",
+            "n": 107,
+            "mae": 0.7768,
+            "bias": 0.0786
+          },
+          {
+            "Division": "Sugar",
+            "n": 15,
+            "mae": 0.7621,
+            "bias": 0.3457
+          }
+        ]
+      }
+    },
+    "Gradient Boosting": {
+      "cv_mean": {
+        "mae": 0.8299,
+        "rmse": 1.0079,
+        "r2": 0.6713
+      },
+      "cv_std": {
+        "mae": 0.0152,
+        "rmse": 0.0208,
+        "r2": 0.0224
+      },
+      "cv_folds": [
+        {
+          "mae": 0.8461,
+          "rmse": 1.0336,
+          "r2": 0.6287
+        },
+        {
+          "mae": 0.8047,
+          "rmse": 0.9791,
+          "r2": 0.6821
+        },
+        {
+          "mae": 0.8361,
+          "rmse": 1.0153,
+          "r2": 0.6836
+        },
+        {
+          "mae": 0.8415,
+          "rmse": 1.0232,
+          "r2": 0.67
+        },
+        {
+          "mae": 0.8211,
+          "rmse": 0.9884,
+          "r2": 0.6919
+        }
+      ],
+      "holdout_2024": {
+        "mae": 0.8341,
+        "rmse": 1.0079,
+        "r2": 0.6795
+      },
+      "q90_abs_error_days": 1.662,
+      "residual_summary": {
+        "mean": 0.0185,
+        "std": 1.0077,
+        "p5": -1.245,
+        "p50": -0.0739,
+        "p95": 1.9585
+      },
+      "permutation_importance": [
+        {
+          "feature": "Ship Mode",
+          "importance_mean": 1.28533,
+          "importance_std": 0.02176
+        },
+        {
+          "feature": "Country/Region",
+          "importance_mean": 0.00294,
+          "importance_std": 0.00078
+        },
+        {
+          "feature": "haversine_km",
+          "importance_mean": 0.00248,
+          "importance_std": 0.00179
+        },
+        {
+          "feature": "order_month",
+          "importance_mean": 0.00103,
+          "importance_std": 0.00058
+        },
+        {
+          "feature": "Product ID",
+          "importance_mean": 0.00035,
+          "importance_std": 0.0007
+        },
+        {
+          "feature": "Units",
+          "importance_mean": 0.00024,
+          "importance_std": 9e-05
+        },
+        {
+          "feature": "Region",
+          "importance_mean": 0.00011,
+          "importance_std": 0.00153
+        },
+        {
+          "feature": "Sales",
+          "importance_mean": -0.0,
+          "importance_std": 0.00069
+        },
+        {
+          "feature": "is_holiday_peak",
+          "importance_mean": 0.0,
+          "importance_std": 0.0
+        },
+        {
+          "feature": "current_factory",
+          "importance_mean": -9e-05,
+          "importance_std": 7e-05
+        },
+        {
+          "feature": "Division",
+          "importance_mean": -0.0001,
+          "importance_std": 8e-05
+        },
+        {
+          "feature": "order_is_weekend",
+          "importance_mean": -0.00023,
+          "importance_std": 0.00013
+        },
+        {
+          "feature": "order_dow",
+          "importance_mean": -0.00037,
+          "importance_std": 0.00026
+        }
+      ],
+      "subgroup_mae": {
+        "Ship Mode": [
+          {
+            "Ship Mode": "Second Class",
+            "n": 666,
+            "mae": 1.0607,
+            "bias": 0.0146
+          },
+          {
+            "Ship Mode": "Standard Class",
+            "n": 1949,
+            "mae": 0.8543,
+            "bias": 0.0515
+          },
+          {
+            "Ship Mode": "First Class",
+            "n": 576,
+            "mae": 0.7232,
+            "bias": -0.0728
+          },
+          {
+            "Ship Mode": "Same Day",
+            "n": 188,
+            "mae": 0.161,
+            "bias": -0.0308
+          }
+        ],
+        "Region": [
+          {
+            "Region": "Pacific",
+            "n": 1112,
+            "mae": 0.8495,
+            "bias": -0.0149
+          },
+          {
+            "Region": "Atlantic",
+            "n": 965,
+            "mae": 0.8436,
+            "bias": 0.0646
+          },
+          {
+            "Region": "Gulf",
+            "n": 518,
+            "mae": 0.8283,
+            "bias": -0.0156
+          },
+          {
+            "Region": "Interior",
+            "n": 784,
+            "mae": 0.8044,
+            "bias": 0.0316
+          }
+        ],
+        "current_factory": [
+          {
+            "current_factory": "Wicked Choccy's",
+            "n": 1375,
+            "mae": 0.8435,
+            "bias": 0.0522
+          },
+          {
+            "current_factory": "Lot's O' Nuts",
+            "n": 1882,
+            "mae": 0.8313,
+            "bias": -0.0123
+          },
+          {
+            "current_factory": "Sugar Shack",
+            "n": 12,
+            "mae": 0.7988,
+            "bias": 0.3597
+          },
+          {
+            "current_factory": "The Other Factory",
+            "n": 26,
+            "mae": 0.7826,
+            "bias": 0.1709
+          },
+          {
+            "current_factory": "Secret Factory",
+            "n": 84,
+            "mae": 0.7641,
+            "bias": 0.0603
+          }
+        ],
+        "Division": [
+          {
+            "Division": "Chocolate",
+            "n": 3257,
+            "mae": 0.8364,
+            "bias": 0.0149
+          },
+          {
+            "Division": "Sugar",
+            "n": 15,
+            "mae": 0.773,
+            "bias": 0.2951
+          },
+          {
+            "Division": "Other",
+            "n": 107,
+            "mae": 0.7712,
+            "bias": 0.0879
+          }
+        ]
+      }
+    }
+  }
+}

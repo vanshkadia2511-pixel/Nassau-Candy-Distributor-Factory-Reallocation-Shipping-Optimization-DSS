@@ -1,0 +1,143 @@
+{
+  "default_optimization": {
+    "status": "OPTIMAL",
+    "solver": "GLOP",
+    "baseline": {
+      "total_units": 38654,
+      "total_sales": 141783.63,
+      "total_prod_cost": 48340.83,
+      "total_freight_cost": 25202.99,
+      "total_landed_cost": 73543.82,
+      "modeled_net_profit": 68239.81,
+      "total_unit_road_km": 100811969.0,
+      "avg_road_km_per_unit": 2608.06,
+      "factory_load_units": {
+        "Lot's O' Nuts": 21412,
+        "Secret Factory": 884,
+        "Sugar Shack": 107,
+        "The Other Factory": 388,
+        "Wicked Choccy's": 15863
+      }
+    },
+    "optimized": {
+      "total_unit_road_km": 49219769.0,
+      "avg_road_km_per_unit": 1273.34,
+      "total_freight_cost": 12304.94,
+      "total_landed_cost": 60645.77,
+      "modeled_net_profit": 81137.86,
+      "reassigned_units": 21382.7,
+      "reassigned_share_pct": 55.32,
+      "distance_reduction_pct": 51.18,
+      "modeled_cost_saving_usd": 12898.05
+    },
+    "factory_utilization": {
+      "Lot's O' Nuts": {
+        "baseline_units": 21412,
+        "optimized_units": 16648.2,
+        "capacity_units": 28906.2,
+        "utilization_pct": 57.6
+      },
+      "Secret Factory": {
+        "baseline_units": 884,
+        "optimized_units": 1193.4,
+        "capacity_units": 1193.4,
+        "utilization_pct": 100.0
+      },
+      "Sugar Shack": {
+        "baseline_units": 107,
+        "optimized_units": 144.4,
+        "capacity_units": 144.5,
+        "utilization_pct": 100.0
+      },
+      "The Other Factory": {
+        "baseline_units": 388,
+        "optimized_units": 523.8,
+        "capacity_units": 523.8,
+        "utilization_pct": 100.0
+      },
+      "Wicked Choccy's": {
+        "baseline_units": 15863,
+        "optimized_units": 20144.2,
+        "capacity_units": 21415.1,
+        "utilization_pct": 94.1
+      }
+    }
+  },
+  "pareto_frontier": [
+    {
+      "alpha_speed": 0.0,
+      "avg_road_km_per_unit": 1273.34,
+      "distance_reduction_pct": 51.18,
+      "total_landed_cost": 60645.77,
+      "modeled_cost_saving_usd": 12898.05,
+      "reassigned_share_pct": 55.32
+    },
+    {
+      "alpha_speed": 0.2,
+      "avg_road_km_per_unit": 1273.34,
+      "distance_reduction_pct": 51.18,
+      "total_landed_cost": 60645.77,
+      "modeled_cost_saving_usd": 12898.05,
+      "reassigned_share_pct": 55.32
+    },
+    {
+      "alpha_speed": 0.4,
+      "avg_road_km_per_unit": 1273.34,
+      "distance_reduction_pct": 51.18,
+      "total_landed_cost": 60645.77,
+      "modeled_cost_saving_usd": 12898.05,
+      "reassigned_share_pct": 55.32
+    },
+    {
+      "alpha_speed": 0.6,
+      "avg_road_km_per_unit": 1273.34,
+      "distance_reduction_pct": 51.18,
+      "total_landed_cost": 60645.77,
+      "modeled_cost_saving_usd": 12898.05,
+      "reassigned_share_pct": 55.32
+    },
+    {
+      "alpha_speed": 0.8,
+      "avg_road_km_per_unit": 1273.34,
+      "distance_reduction_pct": 51.18,
+      "total_landed_cost": 60645.77,
+      "modeled_cost_saving_usd": 12898.05,
+      "reassigned_share_pct": 55.32
+    },
+    {
+      "alpha_speed": 1.0,
+      "avg_road_km_per_unit": 1273.34,
+      "distance_reduction_pct": 51.18,
+      "total_landed_cost": 60645.77,
+      "modeled_cost_saving_usd": 12898.05,
+      "reassigned_share_pct": 55.32
+    }
+  ],
+  "monte_carlo": {
+    "n_sims": 1000,
+    "prob_net_positive_pct": 100.0,
+    "mean_net_impact_usd": 11463.1,
+    "p5_net_impact_usd": 5273.73,
+    "p50_net_impact_usd": 11430.3,
+    "p95_net_impact_usd": 18147.42,
+    "break_even_penalty_per_reassigned_unit": 0.6032
+  },
+  "kpis": {
+    "distance_reduction_pct": 51.18,
+    "avg_km_saved_per_unit": 1334.7,
+    "profit_impact_stability_pct": 100.0,
+    "break_even_penalty_per_unit": 0.6032,
+    "scenario_confidence_score": 68.9,
+    "confidence_breakdown": {
+      "sample_support_pts_of_40": 39.9,
+      "observational_support_pts_of_40": 17.9,
+      "predictive_precision_pts_of_20": 11.2
+    },
+    "recommendation_coverage_sku_pct": 100.0,
+    "recommendation_coverage_demand_pct": 100.0,
+    "high_evidence_sku_pct": 53.3,
+    "high_evidence_demand_pct": 99.6,
+    "covered_skus": 15,
+    "total_skus": 15
+  }
+}

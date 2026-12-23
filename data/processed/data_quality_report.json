@@ -1,0 +1,206 @@
+{
+  "row_count": 10194,
+  "column_count_raw": 18,
+  "column_count_clean": 53,
+  "null_counts_raw": {
+    "Row ID": 0,
+    "Order ID": 0,
+    "Order Date": 0,
+    "Ship Date": 0,
+    "Ship Mode": 0,
+    "Customer ID": 0,
+    "Country/Region": 0,
+    "City": 0,
+    "State/Province": 0,
+    "Postal Code": 0,
+    "Division": 0,
+    "Region": 0,
+    "Product ID": 0,
+    "Product Name": 0,
+    "Sales": 0,
+    "Units": 0,
+    "Gross Profit": 0,
+    "Cost": 0
+  },
+  "total_nulls_raw": 0,
+  "exact_duplicates_all_cols": 0,
+  "exact_duplicates_excl_row_id": 313,
+  "duplicate_order_id_rows": 1645,
+  "unique_order_ids": 8549,
+  "unique_base_orders": 5111,
+  "unique_customers": 5044,
+  "countries": {
+    "United States": 9994,
+    "Canada": 200
+  },
+  "us_short_postal_codes_padded": 449,
+  "unmapped_product_rows": 0,
+  "product_name_mismatches_fixed": [
+    {
+      "product_id": "CHO-SCR-58000",
+      "raw_name": "Wonka Bar -Scrumdiddlyumptious",
+      "canonical_name": "Wonka Bar - Scrumdiddlyumptious",
+      "rows": 2064
+    }
+  ],
+  "prefix_division_mismatches": [
+    {
+      "product_id": "OTH-FIZ-56000",
+      "product_name": "Fizzy Lifting Drinks",
+      "division": "Sugar",
+      "rows": 6
+    }
+  ],
+  "multi_city_base_orders": [
+    "CA-2021-131807",
+    "CA-2024-131807"
+  ],
+  "financial_integrity": {
+    "total_sales": 141783.63,
+    "total_cost": 48340.83,
+    "total_gross_profit": 93442.8,
+    "overall_gross_margin_pct": 65.91,
+    "total_units": 38654,
+    "max_abs_gp_discrepancy": 7.105427357601002e-15,
+    "negative_sales_rows": 0,
+    "negative_profit_rows": 0,
+    "constant_unit_price_and_cost_per_sku": true
+  },
+  "causal_identifiability": {
+    "observed_product_factory_cells": 15,
+    "total_product_factory_cells": 75,
+    "missing_cells_pct": 80.0,
+    "multi_factory_base_orders": 1718,
+    "multi_factory_same_ship_date": 1718,
+    "multi_factory_same_ship_date_pct": 100.0
+  },
+  "sparse_skus_below_30_rows": [
+    {
+      "product_id": "SUG-EVE-47000",
+      "product_name": "Everlasting Gobstopper",
+      "rows": 3
+    },
+    {
+      "product_id": "SUG-FUN-75000",
+      "product_name": "Fun Dip",
+      "rows": 3
+    },
+    {
+      "product_id": "SUG-HAI-55000",
+      "product_name": "Hair Toffee",
+      "rows": 4
+    },
+    {
+      "product_id": "SUG-NER-92000",
+      "product_name": "Nerds",
+      "rows": 4
+    },
+    {
+      "product_id": "OTH-FIZ-56000",
+      "product_name": "Fizzy Lifting Drinks",
+      "rows": 6
+    },
+    {
+      "product_id": "SUG-LAF-25000",
+      "product_name": "Laffy Taffy",
+      "rows": 10
+    },
+    {
+      "product_id": "SUG-SWE-91000",
+      "product_name": "SweeTARTS",
+      "rows": 10
+    }
+  ],
+  "coord_precision_counts": {
+    "state_province_centroid": 5151,
+    "city_centroid": 5043
+  },
+  "date_audit": {
+    "date_shift_detected": true,
+    "inferred_ship_date_shift_days": 2000,
+    "raw_order_date_min": "2024-01-02",
+    "raw_order_date_max": "2025-12-31",
+    "raw_ship_date_min": "2026-06-30",
+    "raw_ship_date_max": "2030-06-28",
+    "raw_lead_time_stats": {
+      "min": 904,
+      "max": 1642,
+      "mean": 1320.84,
+      "median": 1274.0,
+      "std": 262.44
+    },
+    "order_date_year_collapse_collisions": 525,
+    "order_date_unique_dates": 717,
+    "collision_share_pct": 73.22,
+    "oid_year_to_raw_od_year": [
+      {
+        "oid_year": 2021,
+        "raw_order_date_year": 2024,
+        "rows": 2051
+      },
+      {
+        "oid_year": 2022,
+        "raw_order_date_year": 2024,
+        "rows": 2130
+      },
+      {
+        "oid_year": 2023,
+        "raw_order_date_year": 2025,
+        "rows": 2634
+      },
+      {
+        "oid_year": 2024,
+        "raw_order_date_year": 2025,
+        "rows": 3379
+      }
+    ],
+    "feb29_raw_order_dates": 0,
+    "feb29_raw_ship_dates": 16,
+    "reconstructed_order_date_min": "2021-01-03",
+    "reconstructed_order_date_max": "2024-12-30",
+    "reconstructed_lead_time_stats": {
+      "min": 0,
+      "max": 11,
+      "mean": 3.9618,
+      "median": 4.0,
+      "std": 1.7441
+    },
+    "reconstructed_by_ship_mode": {
+      "First Class": {
+        "count": 1548,
+        "min": 1,
+        "max": 4,
+        "mean": 2.1822,
+        "median": 2.0,
+        "std": 0.7714
+      },
+      "Same Day": {
+        "count": 547,
+        "min": 0,
+        "max": 1,
+        "mean": 0.0439,
+        "median": 0.0,
+        "std": 0.205
+      },
+      "Second Class": {
+        "count": 1979,
+        "min": 1,
+        "max": 5,
+        "mean": 3.2375,
+        "median": 3.0,
+        "std": 1.1916
+      },
+      "Standard Class": {
+        "count": 6120,
+        "min": 3,
+        "max": 11,
+        "mean": 4.9964,
+        "median": 5.0,
+        "std": 1.02
+      }
+    },
+    "negative_reconstructed_lead_times": 0,
+    "extreme_reconstructed_gt_8_days": 2
+  },
+  "detour_factor_default": 1.3
+}

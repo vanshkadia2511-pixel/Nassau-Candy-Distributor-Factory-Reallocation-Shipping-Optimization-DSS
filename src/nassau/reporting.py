@@ -110,7 +110,7 @@ def run_solver_and_sensitivity_study(
 
 
 def _write_markdown_report(study: dict, out_path: Path) -> None:
-    comp_md = pd.DataFrame(study["formulation_comparison"]).to_markdown(index=False) if _has_tabulate() else _df_to_md(pd.DataFrame(study["formulation_comparison"]))
+    comp_md = _df_to_md(pd.DataFrame(study["formulation_comparison"]))
     sens_md = _df_to_md(pd.DataFrame(study["sensitivity_matrix"]))
     par_md = _df_to_md(pd.DataFrame(study["sloped_pareto_at_penalty_0_45"]))
 
@@ -137,14 +137,6 @@ Generated reproducibly via `python src/nassau/reporting.py` using Google OR-Tool
 *Why Penalty Unlocks the Frontier:* When `penalty = $0.00/u`, freight cost scales strictly linearly with distance. Adding a realistic `$0.45/u` transition cost creates a genuine tradeoff between minimizing road km (`α → 1.0`) and minimizing total landed + transition cost (`α → 0.0`).
 """
     out_path.write_text(text, encoding="utf-8")
-
-
-def _has_tabulate() -> bool:
-    try:
-        import tabulate  # noqa: F401
-        return True
-    except ImportError:
-        return False
 
 
 def _df_to_md(df: pd.DataFrame) -> str:

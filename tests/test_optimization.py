@@ -55,3 +55,40 @@ def test_single_product_simulator_and_monte_carlo():
     mc = run_monte_carlo_profit_stability(1000000.0, 750000.0, 5000.0, cfg, n_sims=500)
     assert 0.0 <= mc["prob_net_positive_pct"] <= 100.0
     assert len(mc["samples"]) == 500
+
+
+def test_zero_freight_no_pointless_churn_and_empty_df():
+    df, _ = build_clean_dataset(save_outputs=False)
+    fac, pmap = load_reference_tables()
+
+    # Empty input must degrade gracefully
+    empty_res = solve_factory_allocation_mip(df.iloc[0:0], fac, pmap, ScenarioConfig())
+    assert empty_res["status"] == "EMPTY_DATA"
+
+    # When freight rate = 0 and alpha_speed = 0 (pure cost), tie-breaker avoids pointless reassignments
+    cfg_zero = ScenarioConfig(alpha_speed=0.0, freight_cost_per_unit_1000km=0.0)
+    res_zero = solve_factory_allocation_mip(df, fac, pmap, cfg_zero)
+    assert res_zero["status"] == "OPTIMAL"
+    assert res_zero["optimized"]["reassigned_units"] == 0.0
+    assert res_zero["optimized"]["modeled_cost_saving_usd"] == 0.0
+
+
+def test_csv_formula_sanitization():
+    import sys
+    from pathlib import Path
+
+    import pandas as pd
+
+    app_dir = str(Path(__file__).resolve().parents[1] / "app")
+    if app_dir not in sys.path:
+        sys.path.insert(0, app_dir)
+    from ui_helpers import sanitize_csv_for_excel
+
+    raw = pd.DataFrame({"a": ["=CMD('x')", "+1+1", "-2", "@SUM(A1)", "safe"], "b": [1, 2, 3, 4, 5]})
+    safe = sanitize_csv_for_excel(raw)
+    assert safe["a"].iloc[0] == "'=CMD('x')"
+    assert safe["a"].iloc[1] == "'+1+1"
+    assert safe["a"].iloc[2] == "'-2"
+    assert safe["a"].iloc[3] == "'@SUM(A1)"
+    assert safe["a"].iloc[4] == "safe"
+    assert list(safe["b"]) == [1, 2, 3, 4, 5]

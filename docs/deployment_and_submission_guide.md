@@ -42,7 +42,7 @@ If your program requires **two separate student-recorded videos**, keep each cri
 
 ### Video 1: Technical Walkthrough & Forensic Findings
 1. **Problem & Dataset Audit (45s):** Show the Executive Overview banner; highlight the synthetic `+2,000d` / collapsed-year date corruption and `'Wonka Bar -Scrumdiddlyumptious'` typo caught via `Product ID` join.
-2. **Statistical & ML Proof (60s):** Show ANOVA `η²` (`Ship Mode = 67.37%`, `Factory = 0.13%`), `r = 0.002`, and `ML Lead-Time Lab` where the 4-level `Ship-Mode Baseline` beats LR, RF, and GBR on `TimeSeriesSplit` & 2024 holdout.
+2. **Statistical & ML Proof (60s):** Show ANOVA `η²` (`Ship Mode = 67.37%`, `Factory = 0.13%`), `r = 0.00316` (`p = 0.75`), and `ML Lead-Time Lab` where the 4-level `Ship-Mode Baseline` beats LR, RF, and GBR on `TimeSeriesSplit` & 2024 holdout.
 3. **OR-Tools Optimization & Risk (60s):** Live toggle `GLOP` vs. `SCIP`, adjust `α` & Reassignment Penalty = `$0.45/u` on the Pareto curve, show Monte Carlo stability & break-even penalty (`$0.60/u`).
 4. **Engineering Quality (15s):** Mention `pytest` suite, GitHub Actions CI, and caching best practices.
 

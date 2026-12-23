@@ -15,26 +15,25 @@ import streamlit as st
 
 from ui_helpers import (
     BRAND_COLORS,
+    cached_solve_mip,
     inject_custom_css,
     load_all_summaries,
     load_orders_data,
     load_ref_tables,
     render_data_trust_banner,
     render_global_sidebar,
+    sanitize_csv_for_excel,
 )
 
 from nassau.kpis import compute_kpi_bundle
-from nassau.optimization import (
-    run_monte_carlo_profit_stability,
-    solve_factory_allocation_mip,
-)
+from nassau.optimization import run_monte_carlo_profit_stability
 
 st.set_page_config(page_title="Recommendations & Risk | Nassau Candy DSS", page_icon="🛡️", layout="wide")
 inject_custom_css()
 
 df_all = load_orders_data()
 fac_coords, pmap = load_ref_tables()
-df, cfg, _ = render_global_sidebar(df_all)
+df, cfg, meta = render_global_sidebar(df_all)
 _, _, ml, _ = load_all_summaries()
 
 st.title("Recommendations, Risk Assessment & Audited KPIs")
@@ -44,7 +43,12 @@ if df.empty:
     st.warning("No order lines match your filters.")
     st.stop()
 
-res = solve_factory_allocation_mip(df, fac_coords, pmap, cfg)
+filter_key = (
+    tuple(sorted(meta["selected_products"])),
+    tuple(sorted(meta["selected_regions"])),
+    tuple(sorted(meta["selected_modes"])),
+)
+res = cached_solve_mip(*filter_key, cfg)
 if res["status"] not in ("OPTIMAL", "FEASIBLE"):
     st.error(f"Solver status: {res['status']}. Relax constraints in the Assumptions Drawer.")
     st.stop()
@@ -152,7 +156,7 @@ else:
 
     st.download_button(
         label="⬇️ Download Full Optimization Assignments (CSV)",
-        data=adf.to_csv(index=False).encode("utf-8"),
+        data=sanitize_csv_for_excel(adf).to_csv(index=False).encode("utf-8"),
         file_name="nassau_optimized_assignments.csv",
         mime="text/csv",
     )

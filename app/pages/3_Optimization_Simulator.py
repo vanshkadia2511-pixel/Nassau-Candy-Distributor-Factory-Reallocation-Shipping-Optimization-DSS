@@ -17,6 +17,8 @@ import streamlit as st
 from ui_helpers import (
     BRAND_COLORS,
     FACTORY_PALETTE,
+    cached_pareto_frontier,
+    cached_solve_mip,
     inject_custom_css,
     load_orders_data,
     load_ref_tables,
@@ -24,18 +26,14 @@ from ui_helpers import (
     render_global_sidebar,
 )
 
-from nassau.optimization import (
-    compute_pareto_frontier,
-    simulate_single_product_reassignment,
-    solve_factory_allocation_mip,
-)
+from nassau.optimization import simulate_single_product_reassignment
 
 st.set_page_config(page_title="Optimization Simulator | Nassau Candy DSS", page_icon="⚙️", layout="wide")
 inject_custom_css()
 
 df_all = load_orders_data()
 fac_coords, pmap = load_ref_tables()
-df, cfg, _ = render_global_sidebar(df_all)
+df, cfg, meta = render_global_sidebar(df_all)
 
 st.title("Factory Optimization Simulator & What-If Analysis")
 st.caption("Genuine Mathematical Optimization via Google OR-Tools (`GLOP` LP / `SCIP` Binary MIP)")
@@ -45,9 +43,15 @@ if df.empty:
     st.warning("No order lines match your filters.")
     st.stop()
 
-# Solve live OR-Tools model for current sidebar controls & Assumptions Drawer
+filter_key = (
+    tuple(sorted(meta["selected_products"])),
+    tuple(sorted(meta["selected_regions"])),
+    tuple(sorted(meta["selected_modes"])),
+)
+
+# Solve cached OR-Tools model for current sidebar controls & Assumptions Drawer
 with st.spinner("Solving Google OR-Tools optimization problem..."):
-    res = solve_factory_allocation_mip(df, fac_coords, pmap, cfg)
+    res = cached_solve_mip(*filter_key, cfg)
 
 if res["status"] not in ("OPTIMAL", "FEASIBLE"):
     st.error(
@@ -116,7 +120,7 @@ with col_u:
 
 with col_p:
     st.subheader("Speed-vs-Cost Pareto Frontier (Sweep α ∈ [0, 1])")
-    pareto = compute_pareto_frontier(df, fac_coords, pmap, cfg, alphas=[0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    pareto = cached_pareto_frontier(*filter_key, cfg)
     if pareto:
         pdf = pd.DataFrame(pareto)
         fig_pf = px.line(

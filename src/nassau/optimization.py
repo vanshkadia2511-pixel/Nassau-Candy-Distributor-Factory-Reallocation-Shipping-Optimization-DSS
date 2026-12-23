@@ -15,6 +15,12 @@ from nassau.geo import compute_state_factory_distance_matrix
 logger = logging.getLogger(__name__)
 
 
+def _clean_zero(val: float, digits: int = 2) -> float:
+    """Round and eliminate negative-zero floating-point display artifacts (-0.0)."""
+    r = round(float(val), digits)
+    return 0.0 if abs(r) < 1e-12 else r
+
+
 def _build_demand_table(df: pd.DataFrame) -> pd.DataFrame:
     """Aggregate orders to (Product ID, State/Province) demand lanes."""
     demand = (
@@ -197,8 +203,9 @@ def solve_factory_allocation_mip(
                 freight = lane_unit_km * rate
                 penalty = float(sku["units"]) * transfer_pen if f != cur_f else 0.0
                 landed_cost = float(sku["prod_cost"]) + freight + penalty
+                tie_break = 1e-9 if f != cur_f else 0.0
 
-                coeff = alpha * (lane_unit_km / norm_km) + (1.0 - alpha) * (landed_cost / norm_cost)
+                coeff = alpha * (lane_unit_km / norm_km) + (1.0 - alpha) * (landed_cost / norm_cost) + tie_break
                 obj_terms.append(coeff * var)
 
             # Exactly one factory per SKU
@@ -290,7 +297,9 @@ def solve_factory_allocation_mip(
                 penalty = u * transfer_pen if f != cur_f else 0.0
                 # Note: prod_cost is constant sum over f, added for exact scaled interpretability
                 landed = pc + freight + penalty
-                coeff = alpha * (ukm / norm_km) + (1.0 - alpha) * (landed / norm_cost)
+                # Tiny tie-breaker prevents pointless churn when freight & penalty are zero
+                tie_break = 1e-9 if f != cur_f else 0.0
+                coeff = alpha * (ukm / norm_km) + (1.0 - alpha) * (landed / norm_cost) + tie_break
                 obj_terms.append(coeff * var)
 
             solver.Add(sum(x[(i, f)] for f in eligible_facs) == 1.0)
@@ -386,17 +395,17 @@ def solve_factory_allocation_mip(
         "alpha_speed": alpha,
         "baseline": baseline,
         "optimized": {
-            "total_unit_road_km": round(opt_unit_km, 1),
-            "avg_road_km_per_unit": round(opt_unit_km / total_units, 2) if total_units else 0.0,
-            "total_freight_cost": round(opt_freight, 2),
-            "total_landed_cost": round(opt_landed, 2),
-            "modeled_net_profit": round(baseline["total_sales"] - opt_landed, 2),
-            "reassigned_units": round(reassigned_units, 1),
-            "reassigned_share_pct": round(reassigned_units / total_units * 100, 2)
+            "total_unit_road_km": _clean_zero(opt_unit_km, 1),
+            "avg_road_km_per_unit": _clean_zero(opt_unit_km / total_units, 2) if total_units else 0.0,
+            "total_freight_cost": _clean_zero(opt_freight, 2),
+            "total_landed_cost": _clean_zero(opt_landed, 2),
+            "modeled_net_profit": _clean_zero(baseline["total_sales"] - opt_landed, 2),
+            "reassigned_units": _clean_zero(reassigned_units, 1),
+            "reassigned_share_pct": _clean_zero(reassigned_units / total_units * 100, 2)
             if total_units
             else 0.0,
-            "distance_reduction_pct": round(km_reduction_pct, 2),
-            "modeled_cost_saving_usd": round(freight_saving_usd, 2),
+            "distance_reduction_pct": _clean_zero(km_reduction_pct, 2),
+            "modeled_cost_saving_usd": _clean_zero(freight_saving_usd, 2),
         },
         "factory_utilization": utilization,
         "assignments": adf.to_dict(orient="records"),

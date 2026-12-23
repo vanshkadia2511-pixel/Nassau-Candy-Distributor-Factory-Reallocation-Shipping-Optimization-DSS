@@ -11,7 +11,7 @@ Nassau Candy Distributor serves customers across **49 US states/DC and 10 Canadi
 ## 2. Critical Data Findings (Must Be Read First)
 Our forensic audit uncovered **four issues** that change what can and cannot be claimed honestly from the historical dataset:
 1. **Corrupted raw dates:** Raw `Ship Date − Order Date` reads **904 to 1,642 days** because 4 `Order ID` years (`2021–2024`) were collapsed into 2 `Order Date` years (`2024–2025`) and `Ship Date` was shifted **+2,000 days**. Exact recovery produces realistic **0–11 day** lead times (`mean = 3.96 days`).
-2. **No empirical distance/factory signal in transit time:** Even after recovery, **`Ship Mode` alone explains 67.37%** of lead-time variance. `Factory` explains **0.13%**, `Region` **0.09%**, and great-circle distance correlates at **`r = 0.002`**. Furthermore, **1,718 / 1,718 (100%)** multi-factory base orders share the exact same `Ship Date`.
+2. **No empirical distance/factory signal in transit time:** Even after recovery, **`Ship Mode` alone explains 67.37%** of lead-time variance. `Factory` explains **0.13%**, `Region` **0.09%**, and great-circle distance correlates at **`r = 0.00316`** (`p = 0.75`). Furthermore, **1,718 / 1,718 (100%)** multi-factory base orders share the exact same `Ship Date`.
 3. **Zero cross-factory history:** Only `15 / 75` product–factory combinations are observed (`60/75` structurally unobserved). No model can *prove* an alternative factory's real-world transit time from this CSV alone.
 4. **Constant SKU unit economics:** Unit price and manufacturing cost never vary by factory, region, or ship mode, and no freight charges or capacity limits exist in the file.
 

@@ -100,7 +100,7 @@ def render_data_trust_banner() -> None:
         (raw lead time 904–1,642 days; 4 Order ID years collapsed into 2). This app applies the
         verified <strong>K = 2,000 day</strong> reconstruction for baseline analytics (0–11 days).
         Historical transit time shows <strong>no causal distance/factory signal</strong>
-        (<em>r</em> = 0.002; 1,718/1,718 multi-factory orders share the same Ship Date; 60/75
+        (<em>r</em> = 0.003, <em>p</em> = 0.75; 1,718/1,718 multi-factory orders share the same Ship Date; 60/75
         product–factory pairs are unobserved). Reallocation savings below are
         <strong>OR-Tools scenario estimates</strong> driven by configurable freight/capacity
         assumptions — <em>not</em> proven historical outcomes.
@@ -108,6 +108,58 @@ def render_data_trust_banner() -> None:
         """,
         unsafe_allow_html=True,
     )
+
+
+def sanitize_csv_for_excel(df: pd.DataFrame) -> pd.DataFrame:
+    """Prefix cells starting with formula triggers (=, +, -, @, tab, CR) with a quote."""
+    safe = df.copy()
+    for col in safe.select_dtypes(include="object").columns:
+        safe[col] = safe[col].map(
+            lambda v: f"'{v}" if isinstance(v, str) and v.startswith(("=", "+", "-", "@", "\t", "\r")) else v
+        )
+    return safe
+
+
+@st.cache_data(show_spinner=False)
+def cached_solve_mip(
+    selected_products: tuple[str, ...],
+    selected_regions: tuple[str, ...],
+    selected_modes: tuple[str, ...],
+    cfg: ScenarioConfig,
+) -> dict[str, Any]:
+    """Cache OR-Tools optimization solutions by filter & scenario parameters."""
+    from nassau.optimization import solve_factory_allocation_mip
+
+    df = load_orders_data()
+    if selected_products:
+        df = df[df["canonical_product_name"].isin(selected_products)]
+    if selected_regions:
+        df = df[df["Region"].isin(selected_regions)]
+    if selected_modes:
+        df = df[df["Ship Mode"].isin(selected_modes)]
+    fac_coords, pmap = load_ref_tables()
+    return solve_factory_allocation_mip(df, fac_coords, pmap, cfg)
+
+
+@st.cache_data(show_spinner=False)
+def cached_pareto_frontier(
+    selected_products: tuple[str, ...],
+    selected_regions: tuple[str, ...],
+    selected_modes: tuple[str, ...],
+    cfg: ScenarioConfig,
+) -> list[dict[str, Any]]:
+    """Cache 6-point Pareto frontier sweep so widget changes avoid redundant solves."""
+    from nassau.optimization import compute_pareto_frontier
+
+    df = load_orders_data()
+    if selected_products:
+        df = df[df["canonical_product_name"].isin(selected_products)]
+    if selected_regions:
+        df = df[df["Region"].isin(selected_regions)]
+    if selected_modes:
+        df = df[df["Ship Mode"].isin(selected_modes)]
+    fac_coords, pmap = load_ref_tables()
+    return compute_pareto_frontier(df, fac_coords, pmap, cfg, alphas=[0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
 
 
 @st.cache_data

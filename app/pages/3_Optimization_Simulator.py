@@ -1,4 +1,5 @@
 """Page 3: Live Google OR-Tools Factory Optimization Simulator & What-If Analysis."""
+# ruff: noqa: E402
 
 from __future__ import annotations
 
@@ -13,7 +14,6 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-
 from ui_helpers import (
     BRAND_COLORS,
     FACTORY_PALETTE,
@@ -147,28 +147,37 @@ with col_p:
 
 st.divider()
 
-# Section B: Single-Product What-If Analyzer
-st.subheader("What-If Analyzer: Single-Product Reassignment Across All 5 Factories")
-prod_map_dict = dict(zip(df["canonical_product_name"], df["Product ID"]))
-sel_prod_name = st.selectbox("Select a Product to Test Across Every Factory", sorted(prod_map_dict.keys()))
-sel_pid = prod_map_dict[sel_prod_name]
+# Section B: Single-Product What-If Analyzer (isolated via @st.fragment for instant reruns)
+@st.fragment
+def _render_single_product_what_if(
+    filtered_df: pd.DataFrame,
+    fac_df: pd.DataFrame,
+    scenario_cfg,
+) -> None:
+    st.subheader("What-If Analyzer: Single-Product Reassignment Across All 5 Factories")
+    prod_map_dict = dict(zip(filtered_df["canonical_product_name"], filtered_df["Product ID"], strict=True))
+    sel_prod_name = st.selectbox("Select a Product to Test Across Every Factory", sorted(prod_map_dict.keys()))
+    sel_pid = prod_map_dict[sel_prod_name]
 
-sim_df = simulate_single_product_reassignment(df, fac_coords, sel_pid, cfg)
-if not sim_df.empty:
-    s1, s2 = st.columns([1.2, 1.0])
-    with s1:
-        st.dataframe(sim_df, width="stretch", hide_index=True)
-    with s2:
-        fig_sim = px.bar(
-            sim_df, x="factory", y="avg_road_km_per_unit",
-            color="is_current",
-            color_discrete_map={True: "#94A3B8", False: BRAND_COLORS["primary"]},
-            text=sim_df["distance_reduction_pct"].map(lambda v: f"{v:+.1f}%"),
-            labels={"avg_road_km_per_unit": "Avg Road km / Unit", "factory": ""},
-        )
-        fig_sim.update_traces(textposition="outside", showlegend=False)
-        fig_sim.update_layout(height=280, margin=dict(l=15, r=15, t=15, b=15))
-        st.plotly_chart(fig_sim, width="stretch")
+    sim_df = simulate_single_product_reassignment(filtered_df, fac_df, sel_pid, scenario_cfg)
+    if not sim_df.empty:
+        s1, s2 = st.columns([1.2, 1.0])
+        with s1:
+            st.dataframe(sim_df, width="stretch", hide_index=True)
+        with s2:
+            fig_sim = px.bar(
+                sim_df, x="factory", y="avg_road_km_per_unit",
+                color="is_current",
+                color_discrete_map={True: "#94A3B8", False: BRAND_COLORS["primary"]},
+                text=sim_df["distance_reduction_pct"].map(lambda v: f"{v:+.1f}%"),
+                labels={"avg_road_km_per_unit": "Avg Road km / Unit", "factory": ""},
+            )
+            fig_sim.update_traces(textposition="outside", showlegend=False)
+            fig_sim.update_layout(height=280, margin=dict(l=15, r=15, t=15, b=15))
+            st.plotly_chart(fig_sim, width="stretch")
+
+
+_render_single_product_what_if(df, fac_coords, cfg)
 
 # Section C: Optimized Flow Map Preview
 st.subheader("Optimized Network Route Map (Reassigned Lanes Highlighted)")
@@ -189,20 +198,26 @@ re_lanes = (
 )
 
 fig_opt_map = go.Figure()
-for _, r in re_lanes.iterrows():
+for is_reassigned, color, opacity, name in [
+    (False, "#94A3B8", 0.30, "Unchanged lanes"),
+    (True, BRAND_COLORS["success"], 0.65, "Reassigned lanes"),
+]:
+    grp = re_lanes[re_lanes["reassigned"] == is_reassigned]
+    if grp.empty:
+        continue
+    lons: list[float | None] = []
+    lats: list[float | None] = []
+    texts: list[str] = []
+    for _, r in grp.iterrows():
+        lons.extend([r["rec_lon"], r["lon"], None])
+        lats.extend([r["rec_lat"], r["lat"], None])
+        lbl = f"{r['recommended_factory']} → {r['State/Province']} ({'Reassigned' if is_reassigned else 'Unchanged'})<br>Units: {r['units']:,.0f}"
+        texts.extend([lbl, lbl, ""])
     fig_opt_map.add_trace(
         go.Scattergeo(
-            lon=[r["rec_lon"], r["lon"]],
-            lat=[r["rec_lat"], r["lat"]],
-            mode="lines",
-            line=dict(
-                width=max(0.8, min(4.2, r["units"] / max(re_lanes["units"].max(), 1) * 4.2)),
-                color=BRAND_COLORS["success"] if r["reassigned"] else "#94A3B8",
-            ),
-            opacity=0.6 if r["reassigned"] else 0.25,
-            hoverinfo="text",
-            text=f"{r['recommended_factory']} → {r['State/Province']} ({'Reassigned' if r['reassigned'] else 'Unchanged'})<br>Units: {r['units']:,.0f}",
-            showlegend=False,
+            lon=lons, lat=lats, mode="lines",
+            line=dict(width=2.0 if is_reassigned else 1.2, color=color),
+            opacity=opacity, hoverinfo="text", text=texts, name=name,
         )
     )
 fig_opt_map.add_trace(

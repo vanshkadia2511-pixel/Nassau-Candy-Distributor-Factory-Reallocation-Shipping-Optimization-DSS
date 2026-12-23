@@ -21,7 +21,7 @@ def test_lp_multi_source_optimal_and_conserves_demand():
     assert abs(assigned_units - df["Units"].sum()) < 1.0
     assert res["optimized"]["distance_reduction_pct"] >= 0.0
 
-    for f, u in res["factory_utilization"].items():
+    for _f, u in res["factory_utilization"].items():
         assert u["optimized_units"] <= u["capacity_units"] + 1.0
 
 

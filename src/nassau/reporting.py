@@ -1,4 +1,5 @@
 """Generate reproducible solver comparison & sensitivity analysis reports."""
+# ruff: noqa: E402
 
 from __future__ import annotations
 

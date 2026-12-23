@@ -136,7 +136,7 @@ def attach_coordinates_and_distances(
     dest_lats = []
     dest_lons = []
     coord_precision = []
-    for city, state in zip(out["City"], out["State/Province"]):
+    for city, state in zip(out["City"], out["State/Province"], strict=True):
         key = (city, state)
         if key in MAJOR_CITY_COORDS:
             lat, lon = MAJOR_CITY_COORDS[key]

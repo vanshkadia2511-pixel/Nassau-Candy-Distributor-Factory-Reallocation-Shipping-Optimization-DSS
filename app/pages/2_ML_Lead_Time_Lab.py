@@ -1,4 +1,5 @@
 """Page 2: ML Lead-Time Lab — Chronological Validation, Residuals & Interpretability."""
+# ruff: noqa: E402
 
 from __future__ import annotations
 
@@ -12,7 +13,6 @@ if str(_APP_DIR) not in sys.path:
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-
 from ui_helpers import (
     BRAND_COLORS,
     inject_custom_css,
@@ -106,7 +106,7 @@ with d2:
 # Subgroup error analysis
 st.subheader(f"Subgroup Error Breakdown ({sel_model} — 2024 Holdout)")
 sg_tabs = st.tabs(["By Ship Mode", "By Region", "By Factory", "By Division"])
-for tab, key in zip(sg_tabs, ["Ship Mode", "Region", "current_factory", "Division"]):
+for tab, key in zip(sg_tabs, ["Ship Mode", "Region", "current_factory", "Division"], strict=True):
     with tab:
         sg_df = pd.DataFrame(m_info["subgroup_mae"][key])
         fig_sg = px.bar(

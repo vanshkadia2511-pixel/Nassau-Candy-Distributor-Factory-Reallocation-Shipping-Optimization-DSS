@@ -1,4 +1,5 @@
 """Page 4: Ranked Recommendations, Audited KPIs, Monte Carlo Risk & Export."""
+# ruff: noqa: E402
 
 from __future__ import annotations
 
@@ -12,7 +13,6 @@ if str(_APP_DIR) not in sys.path:
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-
 from ui_helpers import (
     BRAND_COLORS,
     cached_solve_mip,

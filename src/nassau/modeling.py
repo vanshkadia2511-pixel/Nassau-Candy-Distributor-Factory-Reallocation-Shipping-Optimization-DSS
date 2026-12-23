@@ -215,7 +215,7 @@ def train_and_evaluate_models(
                     "importance_mean": round(float(m), 5),
                     "importance_std": round(float(s), 5),
                 }
-                for f, m, s in zip(ALL_FEATURES, perm.importances_mean, perm.importances_std)
+                for f, m, s in zip(ALL_FEATURES, perm.importances_mean, perm.importances_std, strict=True)
             ],
             key=lambda x: -x["importance_mean"],
         )

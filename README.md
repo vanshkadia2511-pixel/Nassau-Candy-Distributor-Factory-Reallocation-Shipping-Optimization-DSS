@@ -56,7 +56,10 @@ streamlit run app/app.py
 Merely swapping a SKU's single home factory (`SCIP` single-source MIP) yields only **`-3.88%`** modeled distance reduction (`$977`), whereas **regional multi-sourcing (`GLOP` LP)** cuts average road distance **`-51.18%`** (`$12,898` modeled freight saving at `$0.25/u/1,000 km`, `0` penalty).
 
 ## Security Note
-Serialized `models/*.joblib` pipelines must only be loaded from trusted local repository paths (standard pickle deserialization precaution). Exported CSVs apply Excel formula-injection sanitization.
+- Serialized `models/*.joblib` pipelines must only be loaded from trusted local repository paths (standard pickle deserialization precaution).
+- Exported CSVs apply Excel formula-injection sanitization (`sanitize_csv_for_excel`).
+- `.streamlit/config.toml` enforces `enableCORS = true` and `enableXsrfProtection = true`.
+- Verified via `pip-audit`: **0 CVEs** in all direct/runtime packages after upgrading `pip` to `26.3.1`. One upstream transitive CVE (`pillow 13.0.0`, `CVE-2026-137940`, no fix released yet) affects `ImageMath` TIFF division — unreachable because this app performs no image uploads or `ImageMath` operations.
 
 ## Note on Limitations
 All reallocation savings reported by the simulator are **assumption-driven scenario outputs** (configurable detour factor, freight rate `$/unit/1,000 km`, plant capacity multiplier, and transfer penalty). See `docs/data_request_checklist.md` for the operational data required before executing any real-world factory move.

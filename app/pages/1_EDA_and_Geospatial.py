@@ -1,4 +1,5 @@
 """Page 1: EDA, Statistical Diagnostics, Geospatial Flow Map & Demand-Zone Clustering."""
+# ruff: noqa: E402
 
 from __future__ import annotations
 
@@ -13,7 +14,6 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-
 from ui_helpers import (
     BRAND_COLORS,
     FACTORY_PALETTE,
@@ -123,20 +123,20 @@ with tab2:
     )
     top_n = st.slider("Max Route Arcs Displayed (by volume)", 10, 100, 35, 5)
     fig_map = go.Figure()
-    for _, r in lanes.head(top_n).iterrows():
+    for fac_name, grp in lanes.head(top_n).groupby("current_factory"):
+        lons: list[float | None] = []
+        lats: list[float | None] = []
+        texts: list[str] = []
+        for _, r in grp.iterrows():
+            lons.extend([r["fac_lon"], r["dest_lon"], None])
+            lats.extend([r["fac_lat"], r["dest_lat"], None])
+            lbl = f"{r['current_factory']} → {r['State/Province']}<br>Units: {int(r['units']):,}<br>Dist: {r['mean_km']:,.0f} km"
+            texts.extend([lbl, lbl, ""])
         fig_map.add_trace(
             go.Scattergeo(
-                lon=[r["fac_lon"], r["dest_lon"]],
-                lat=[r["fac_lat"], r["dest_lat"]],
-                mode="lines",
-                line=dict(
-                    width=max(0.8, min(4.5, r["units"] / max(lanes["units"].max(), 1) * 4.5)),
-                    color=FACTORY_PALETTE.get(r["current_factory"], "#6B7280"),
-                ),
-                opacity=0.45,
-                hoverinfo="text",
-                text=f"{r['current_factory']} → {r['State/Province']}<br>Units: {int(r['units']):,}<br>Dist: {r['mean_km']:,.0f} km",
-                showlegend=False,
+                lon=lons, lat=lats, mode="lines",
+                line=dict(width=1.8, color=FACTORY_PALETTE.get(fac_name, "#6B7280")),
+                opacity=0.50, hoverinfo="text", text=texts, name=f"{fac_name} lanes",
             )
         )
     # Destination bubbles

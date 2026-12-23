@@ -46,7 +46,6 @@ def compute_kpi_bundle(
     )
     adf["obs_support"] = np.where(adf["reassigned"], 0.0, 1.0)
     w = adf["units"].to_numpy(dtype=float)
-    w_sum = max(w.sum(), 1.0)
 
     sample_component = float(np.average(adf["sample_support"], weights=w)) * 40.0
     obs_component = float(np.average(adf["obs_support"], weights=w)) * 40.0

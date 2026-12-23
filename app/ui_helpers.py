@@ -1,4 +1,5 @@
 """Shared caching, sidebar filters, and styling helpers for the Streamlit app."""
+# ruff: noqa: E402
 
 from __future__ import annotations
 

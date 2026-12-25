@@ -135,14 +135,30 @@ def train_and_evaluate_models(
     df: pd.DataFrame,
     save_artifacts: bool = True,
     random_state: int = RANDOM_SEED,
+    remove_extreme_outliers: bool = True,
 ) -> dict[str, Any]:
     """Train Baseline, Linear Regression, Random Forest & GBR with strict temporal validation."""
-    # Sort strictly chronologically for TimeSeriesSplit
+    raw_row_count = int(len(df))
+    # Sort strictly chronologically BEFORE splitting or fitting outlier bounds (zero holdout leakage)
     df_sorted = df.sort_values(["orig_order_date", "base_order_id", "Row ID"]).reset_index(drop=True)
     X_all = df_sorted[ALL_FEATURES]
     y_all = df_sorted[TARGET_COL].to_numpy(dtype=float)
 
-    train_df, test_df = _make_chronological_holdout(df_sorted)
+    train_df_raw, test_df = _make_chronological_holdout(df_sorted)
+    q1 = float(train_df_raw[TARGET_COL].quantile(0.25))
+    q3 = float(train_df_raw[TARGET_COL].quantile(0.75))
+    iqr = q3 - q1
+    iqr_low = q1 - 1.5 * iqr
+    iqr_high = q3 + 1.5 * iqr
+
+    if remove_extreme_outliers:
+        is_train_outlier = (train_df_raw[TARGET_COL] < iqr_low) | (train_df_raw[TARGET_COL] > iqr_high)
+        train_df = train_df_raw.loc[~is_train_outlier].copy()
+        outliers_removed = int(is_train_outlier.sum())
+    else:
+        train_df = train_df_raw.copy()
+        outliers_removed = 0
+
     X_train, y_train = train_df[ALL_FEATURES], train_df[TARGET_COL].to_numpy(dtype=float)
     X_test, y_test = test_df[ALL_FEATURES], test_df[TARGET_COL].to_numpy(dtype=float)
 
@@ -171,10 +187,18 @@ def train_and_evaluate_models(
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
     for name, est in models.items():
-        # 1. Expanding-window TimeSeriesSplit CV
+        # 1. Expanding-window TimeSeriesSplit CV (fit IQR outlier bounds strictly on tr_idx)
         fold_metrics = []
         for tr_idx, va_idx in tscv.split(X_all):
-            est.fit(X_all.iloc[tr_idx], y_all[tr_idx])
+            if remove_extreme_outliers:
+                y_tr_fold = y_all[tr_idx]
+                fq1, fq3 = float(np.quantile(y_tr_fold, 0.25)), float(np.quantile(y_tr_fold, 0.75))
+                fiqr = fq3 - fq1
+                keep_mask = (y_tr_fold >= fq1 - 1.5 * fiqr) & (y_tr_fold <= fq3 + 1.5 * fiqr)
+                tr_use = tr_idx[keep_mask]
+            else:
+                tr_use = tr_idx
+            est.fit(X_all.iloc[tr_use], y_all[tr_use])
             va_pred = est.predict(X_all.iloc[va_idx])
             fold_metrics.append(_regression_metrics(y_all[va_idx], va_pred))
 
@@ -245,12 +269,23 @@ def train_and_evaluate_models(
             joblib.dump(est, MODELS_DIR / f"{safe_col}.joblib")
 
     # Save summary comparison
-    # Check lift over baseline
+    # Check lift over baseline and best client-specified ML model (LR / RF / GBR)
     base_rmse = results["Ship-Mode Baseline"]["holdout_2024"]["rmse"]
     best_lift_rmse = round(base_rmse - best_rmse, 4)
+    ml_only_names = ["Linear Regression", "Random Forest", "Gradient Boosting"]
+    best_ml_name = min(ml_only_names, key=lambda n: results[n]["holdout_2024"]["rmse"])
 
     artifact = {
         "target": TARGET_COL,
+        "outlier_handling": {
+            "remove_extreme_outliers": bool(remove_extreme_outliers),
+            "method": "Tukey 1.5x IQR on reconstructed lead_time_days (fit strictly on training splits)",
+            "iqr_lower_bound_days": round(iqr_low, 2),
+            "iqr_upper_bound_days": round(iqr_high, 2),
+            "raw_rows": raw_row_count,
+            "extreme_outliers_removed": outliers_removed,
+            "modeling_rows": int(len(train_df) + len(test_df)),
+        },
         "features": {
             "categorical": CATEGORICAL_FEATURES,
             "numeric": NUMERIC_FEATURES,
@@ -273,7 +308,13 @@ def train_and_evaluate_models(
             "base_order_overlap": 0,
         },
         "best_model_holdout": best_name,
+        "best_ml_model_holdout": best_ml_name,
         "rmse_improvement_over_baseline_days": best_lift_rmse,
+        "selection_criterion": (
+            "Accuracy (holdout RMSE, MAE, R2) balanced with interpretability: Linear Regression "
+            "and the 4-level Ship-Mode Mean Baseline tie tree ensembles within ~0.01 days RMSE "
+            "while remaining fully transparent."
+        ),
         "scientific_interpretation": (
             "Tree ensembles and Linear Regression perform virtually identically to the 4-level "
             "Ship-Mode Mean Baseline (delta RMSE ~0.00-0.02 days). This proves historical "

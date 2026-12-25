@@ -9,7 +9,11 @@ import pandas as pd
 from scipy import stats
 
 from nassau.config import EDA_SUMMARY_PATH, PROCESSED_DIR, SHIP_MODE_ORDER
-from nassau.geo import evaluate_demand_zone_clustering
+from nassau.geo import (
+    evaluate_demand_zone_clustering,
+    evaluate_region_product_congestion,
+    evaluate_route_performance_clustering,
+)
 
 
 def _one_way_anova_eta2(df: pd.DataFrame, group_col: str | list[str], target_col: str) -> dict[str, Any]:
@@ -177,6 +181,10 @@ def compute_eda_summary(df: pd.DataFrame, save_outputs: bool = True) -> dict[str
         .to_dict(orient="records")
     )
 
+    # Route performance & Region-Product congestion clustering (client brief requirement)
+    route_clustering = evaluate_route_performance_clustering(df)
+    rp_congestion = evaluate_region_product_congestion(df)
+
     # Geospatial demand-zone clustering evaluation
     clustering = evaluate_demand_zone_clustering(df)
 
@@ -227,6 +235,8 @@ def compute_eda_summary(df: pd.DataFrame, save_outputs: bool = True) -> dict[str
         "by_month": monthly.to_dict(orient="records"),
         "by_year": yearly.to_dict(orient="records"),
         "top_inefficient_lanes": slow_lanes,
+        "route_performance_clustering": route_clustering,
+        "region_product_congestion": rp_congestion,
         "demand_zone_clustering": clustering,
     }
 

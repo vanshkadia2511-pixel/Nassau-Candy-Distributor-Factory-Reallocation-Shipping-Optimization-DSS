@@ -44,7 +44,7 @@ total_sales = float(df["Sales"].sum())
 total_profit = float(df["Gross Profit"].sum())
 margin_pct = total_profit / total_sales * 100 if total_sales else 0.0
 mean_lt = float(df["lead_time_days"].mean())
-mean_road_km = float(df["est_road_km"].mean())
+mean_road_km = float((df["haversine_km"] * cfg.detour_factor).mean())
 total_units = int(df["Units"].sum())
 
 c1, c2, c3, c4, c5 = st.columns(5)
@@ -82,7 +82,7 @@ with col_left:
         yaxis_title="USD ($)",
     )
     st.plotly_chart(fig_m, width="stretch")
-    st.caption("Peak volume occurs in **Sep, Nov & Dec** (~4–5× February) — critical for seasonal capacity planning.")
+    st.caption("Peak volume (full dataset) occurs in **Sep, Nov & Dec** (~4–5× February) — critical for seasonal capacity planning.")
 
 with col_right:
     st.subheader("Profit & Volume by Current Factory")
@@ -97,16 +97,29 @@ with col_right:
         color="current_factory", color_discrete_map=FACTORY_PALETTE,
         text=fac.apply(lambda r: f"${r['profit']:,.0f} ({r['margin_pct']:.1f}%)", axis=1),
     )
-    fig_f.update_traces(textposition="outside", showlegend=False)
+    fig_f.update_traces(textposition="outside", cliponaxis=False, showlegend=False)
+    max_prof = float(fac["profit"].max()) if not fac.empty else 1.0
     fig_f.update_layout(
-        height=350, margin=dict(l=10, r=60, t=20, b=20),
+        height=350, margin=dict(l=10, r=20, t=20, b=20),
         xaxis_title="Gross Profit ($)", yaxis_title="",
+        xaxis_range=[0, max_prof * 1.42],
     )
     st.plotly_chart(fig_f, width="stretch")
-    st.caption("Chocolate factories (**Lot's O' Nuts** & **Wicked Choccy's**) drive **95.1%** of gross profit.")
+    is_filtered_home = len(df) < len(df_all)
+    choc_fac_profit = float(
+        fac.loc[fac["current_factory"].isin(["Lot's O' Nuts", "Wicked Choccy's"]), "profit"].sum()
+    )
+    choc_share = (choc_fac_profit / total_profit * 100.0) if total_profit else 0.0
+    if is_filtered_home:
+        st.caption(
+            f"In active filter, chocolate factories (**Lot's O' Nuts** & **Wicked Choccy's**) drive "
+            f"**{choc_share:.1f}%** of gross profit *(full dataset: 95.1%)*."
+        )
+    else:
+        st.caption("Chocolate factories (**Lot's O' Nuts** & **Wicked Choccy's**) drive **95.1%** of gross profit.")
 
 # Row 2: Product Margin Concentration & Forensic Data Quality Summary
-p_left, p_right = st.columns([1.25, 1.0])
+p_left, p_right = st.columns([1.05, 1.15])
 
 with p_left:
     st.subheader("SKU Profitability vs. Margin Anomaly")
@@ -130,7 +143,12 @@ with p_left:
         legend=dict(orientation="h", yanchor="top", y=-0.22),
     )
     st.plotly_chart(fig_p, width="stretch")
-    st.caption("**Kazookles** stands out at **7.7% gross margin** ($3.25 price / $3.00 cost) — an immediate pricing/cost review target.")
+    kaz_row = prod[prod["canonical_product_name"] == "Kazookles"]
+    if not kaz_row.empty:
+        kaz_margin = float(kaz_row["margin_pct"].iloc[0])
+        st.caption(f"**Kazookles** stands out at **{kaz_margin:.1f}% gross margin** ($3.25 price / $3.00 cost) — an immediate pricing/cost review target.")
+    else:
+        st.caption("*Note: **Kazookles** (7.7% margin outlier on full dataset) is excluded by current sidebar filters.*")
 
 with p_right:
     st.subheader("Forensic Data Quality Audit Snapshot")
@@ -138,14 +156,17 @@ with p_right:
         da = qr["date_audit"]
         ci = qr["causal_identifiability"]
         fi = qr["financial_integrity"]
+        oa = qr.get("outlier_audit", {})
         audit_rows = [
             {"Check": "Null Values (raw)", "Result": f"{qr['total_nulls_raw']}", "Status": "PASS"},
             {"Check": "Exact GP = Sales − Cost", "Result": f"max Δ = {fi['max_abs_gp_discrepancy']:.6f}", "Status": "PASS"},
             {"Check": "Product-ID Mapping", "Result": f"{qr['unmapped_product_rows']} unmapped (fixed Scrum... typo)", "Status": "FIXED"},
             {"Check": "US Postal Leading Zeros", "Result": f"{qr['us_short_postal_codes_padded']} padded; 200 CA FSAs kept", "Status": "FIXED"},
             {"Check": "Raw Lead Time Anomaly", "Result": f"{da['raw_lead_time_stats']['min']}–{da['raw_lead_time_stats']['max']}d → K=2,000d", "Status": "RECOVERED"},
+            {"Check": "Tukey 1.5×IQR Outliers", "Result": f"{oa.get('lead_time_outlier_count', 0)} flagged (> {oa.get('upper_bound_days', 8)}d); excluded in ML", "Status": "FLAGGED"},
             {"Check": "Order-Year Collapse", "Result": f"{da['order_date_year_collapse_collisions']}/{da['order_date_unique_dates']} dates collided", "Status": "RECOVERED"},
             {"Check": "Exact Dup Rows (excl. ID)", "Result": f"{qr['exact_duplicates_excl_row_id']} flagged", "Status": "FLAGGED"},
+            {"Check": "Division Mismatch (FIZ)", "Result": "Brief: Other | CSV: Sugar | ID: OTH", "Status": "NOTED"},
             {"Check": "Product×Factory Positivity", "Result": f"{ci['observed_product_factory_cells']}/{ci['total_product_factory_cells']} cells observed", "Status": "LIMITATION"},
             {"Check": "Multi-Factory Same ShipDt", "Result": f"{ci['multi_factory_same_ship_date']}/{ci['multi_factory_base_orders']} (100%)", "Status": "LIMITATION"},
         ]
@@ -156,8 +177,8 @@ with p_right:
 # Footer navigation hint
 st.info(
     "**Explore the Left Sidebar Pages:**  "
-    "1️⃣ **EDA & Geospatial** (ANOVA proof & route map) · "
-    "2️⃣ **ML Lead-Time Lab** (temporal validation & residuals) · "
-    "3️⃣ **Optimization Simulator** (live OR-Tools MIP & Pareto curve) · "
-    "4️⃣ **Recommendations & Risk** (Monte Carlo stability & CSV export)"
+    "1️⃣ **EDA & Geospatial** (ANOVA proof, route map, route & region-product clustering) · "
+    "2️⃣ **ML Lead-Time Lab** (outlier handling, temporal validation & model selection) · "
+    "3️⃣ **Optimization Simulator** (live OR-Tools MIP, ML-predicted lead times & Pareto curve) · "
+    "4️⃣ **Recommendations & Risk** (Top-N composite ranking, Profit/Risk alerts & CSV export)"
 )

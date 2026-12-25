@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
-RAW_CSV_PATH = ROOT_DIR / "Nassau Candy Distributor.csv"
+_RAW_IN_DATA_DIR = ROOT_DIR / "data" / "raw" / "Nassau Candy Distributor.csv"
+RAW_CSV_PATH = _RAW_IN_DATA_DIR if _RAW_IN_DATA_DIR.exists() else ROOT_DIR / "Nassau Candy Distributor.csv"
 REFERENCE_DIR = ROOT_DIR / "data" / "reference"
 FACTORY_COORDS_PATH = REFERENCE_DIR / "factory_coords.csv"
 PRODUCT_FACTORY_MAP_PATH = REFERENCE_DIR / "product_factory_map.csv"

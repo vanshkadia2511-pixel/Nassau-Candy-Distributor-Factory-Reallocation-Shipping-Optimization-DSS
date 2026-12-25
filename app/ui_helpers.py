@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import joblib
 import pandas as pd
 import plotly.io as pio
 import streamlit as st
@@ -67,8 +68,8 @@ def inject_custom_css() -> None:
             padding: 14px 16px;
             box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
         }
-        [data-testid="stMetricLabel"] { font-size: 0.82rem; color: #4B5563; font-weight: 600; }
-        [data-testid="stMetricValue"] { font-size: 1.55rem; color: #111827; font-weight: 700; }
+        [data-testid="stMetricLabel"] { font-size: 0.78rem; color: #4B5563; font-weight: 600; }
+        [data-testid="stMetricValue"] { font-size: 1.38rem; color: #111827; font-weight: 700; }
         .trust-banner {
             background: #FFFBEB;
             border-left: 4px solid #F59E0B;
@@ -111,10 +112,19 @@ def render_data_trust_banner() -> None:
     )
 
 
+def fmt_usd(val: float, decimals: int = 0) -> str:
+    """Format USD currency cleanly (e.g., -$1,294 instead of $-1,294; avoids -$0)."""
+    r = round(float(val), decimals)
+    if r == 0:
+        return f"${0.0:,.{decimals}f}"
+    sign = "-" if r < 0 else ""
+    return f"{sign}${abs(r):,.{decimals}f}"
+
+
 def sanitize_csv_for_excel(df: pd.DataFrame) -> pd.DataFrame:
     """Prefix cells starting with formula triggers (=, +, -, @, tab, CR) with a quote."""
     safe = df.copy()
-    for col in safe.select_dtypes(include="object").columns:
+    for col in safe.select_dtypes(include=["object", "string"]).columns:
         safe[col] = safe[col].map(
             lambda v: f"'{v}" if isinstance(v, str) and v.startswith(("=", "+", "-", "@", "\t", "\r")) else v
         )
@@ -193,6 +203,26 @@ def load_holdout_predictions() -> pd.DataFrame:
     return pd.DataFrame()
 
 
+_ALLOWED_MODEL_FILES = {
+    "Ship-Mode Baseline": "ship_mode_baseline.joblib",
+    "Linear Regression": "linear_regression.joblib",
+    "Random Forest": "random_forest.joblib",
+    "Gradient Boosting": "gradient_boosting.joblib",
+}
+
+
+@st.cache_resource(show_spinner=False)
+def load_ml_pipeline(model_name: str) -> Any | None:
+    """Load a trusted local scikit-learn pipeline from models/ using a strict allowlist."""
+    fname = _ALLOWED_MODEL_FILES.get(model_name)
+    if fname is None:
+        return None
+    path = MODELS_DIR / fname
+    if not path.exists():
+        return None
+    return joblib.load(path)
+
+
 def load_all_summaries() -> tuple[dict, dict, dict, dict]:
     qr = load_json_artifact(str(QUALITY_REPORT_PATH))
     eda = load_json_artifact(str(EDA_SUMMARY_PATH))
@@ -268,10 +298,10 @@ def render_global_sidebar(df: pd.DataFrame) -> tuple[pd.DataFrame, ScenarioConfi
         transfer_pen = st.slider(
             "Reassignment Penalty ($/unit)",
             min_value=0.0,
-            max_value=0.50,
+            max_value=1.00,
             value=0.0,
             step=0.02,
-            help="Estimated tooling/handling overhead per reassigned unit.",
+            help="Estimated tooling/handling overhead per reassigned unit (default break-even ≈ $0.61/u).",
         )
         enforce_compat = st.checkbox(
             "Enforce Product-Group Compatibility",

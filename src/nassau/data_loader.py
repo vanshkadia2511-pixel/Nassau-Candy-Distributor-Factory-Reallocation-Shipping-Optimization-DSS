@@ -141,6 +141,15 @@ def build_clean_dataset(
     df["order_is_weekend"] = (df["order_dow"] >= 5).astype(int)
     df["is_holiday_peak"] = df["order_month"].isin([9, 11, 12]).astype(int)
 
+    # Tukey 1.5x IQR extreme lead-time outlier flag (flagged, NOT dropped from accounting totals)
+    q1_lt = float(df["lead_time_days"].quantile(0.25))
+    q3_lt = float(df["lead_time_days"].quantile(0.75))
+    iqr_lt = q3_lt - q1_lt
+    lt_iqr_low = q1_lt - 1.5 * iqr_lt
+    lt_iqr_high = q3_lt + 1.5 * iqr_lt
+    df["is_lead_time_outlier"] = (df["lead_time_days"] < lt_iqr_low) | (df["lead_time_days"] > lt_iqr_high)
+    outlier_rows_df = df[df["is_lead_time_outlier"]]
+
     # Geospatial enrichment
     df = attach_coordinates_and_distances(df, factory_coords, detour_factor=detour_factor)
 
@@ -251,6 +260,20 @@ def build_clean_dataset(
             k: int(v) for k, v in df["coord_precision"].value_counts().items()
         },
         "date_audit": date_audit,
+        "outlier_audit": {
+            "method": "Tukey 1.5x IQR on reconstructed lead_time_days",
+            "q1_days": round(q1_lt, 2),
+            "q3_days": round(q3_lt, 2),
+            "iqr_days": round(iqr_lt, 2),
+            "lower_bound_days": round(lt_iqr_low, 2),
+            "upper_bound_days": round(lt_iqr_high, 2),
+            "lead_time_outlier_count": int(len(outlier_rows_df)),
+            "lead_time_outlier_row_ids": [int(x) for x in outlier_rows_df["Row ID"].tolist()],
+            "note": (
+                "Extreme lead-time outliers are flagged in orders_clean.parquet to preserve exact "
+                "accounting totals and excluded from the ML training-ready feature matrix."
+            ),
+        },
         "detour_factor_default": detour_factor,
     }
 

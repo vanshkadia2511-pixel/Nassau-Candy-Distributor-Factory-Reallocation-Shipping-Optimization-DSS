@@ -1,7 +1,7 @@
 {
   "row_count": 10194,
   "column_count_raw": 18,
-  "column_count_clean": 53,
+  "column_count_clean": 54,
   "null_counts_raw": {
     "Row ID": 0,
     "Order ID": 0,
@@ -201,6 +201,20 @@
     },
     "negative_reconstructed_lead_times": 0,
     "extreme_reconstructed_gt_8_days": 2
+  },
+  "outlier_audit": {
+    "method": "Tukey 1.5x IQR on reconstructed lead_time_days",
+    "q1_days": 3.0,
+    "q3_days": 5.0,
+    "iqr_days": 2.0,
+    "lower_bound_days": 0.0,
+    "upper_bound_days": 8.0,
+    "lead_time_outlier_count": 2,
+    "lead_time_outlier_row_ids": [
+      1699,
+      1700
+    ],
+    "note": "Extreme lead-time outliers are flagged in orders_clean.parquet to preserve exact accounting totals and excluded from the ML training-ready feature matrix."
   },
   "detour_factor_default": 1.3
 }

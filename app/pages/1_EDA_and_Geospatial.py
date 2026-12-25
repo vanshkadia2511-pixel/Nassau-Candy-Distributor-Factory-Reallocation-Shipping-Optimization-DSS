@@ -42,10 +42,11 @@ if df.empty:
     st.warning("No order lines match your filters.")
     st.stop()
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "📊 Variance & Ship Modes",
     "🗺️ Geospatial Route Map",
     "🧩 Demand-Zone Clustering",
+    "🚦 Route & Congestion Clustering",
     "🐢 Long-Haul Lanes & Trends",
 ])
 
@@ -62,15 +63,17 @@ with tab1:
                 color_continuous_scale=["#E0E7FF", BRAND_COLORS["primary"]],
                 text=anova_df.sort_values("eta_squared_pct")["eta_squared_pct"].map(lambda v: f"{v:.2f}%"),
             )
-            fig_a.update_traces(textposition="outside")
+            fig_a.update_traces(textposition="outside", cliponaxis=False)
+            max_eta = float(anova_df["eta_squared_pct"].max()) if not anova_df.empty else 100.0
             fig_a.update_layout(
                 height=390, showlegend=False, coloraxis_showscale=False,
                 xaxis_title="Variance Explained (η² %)", yaxis_title="",
-                margin=dict(l=10, r=60, t=15, b=20),
+                xaxis_range=[0, max_eta * 1.28],
+                margin=dict(l=10, r=20, t=15, b=20),
             )
             st.plotly_chart(fig_a, width="stretch")
             st.caption(
-                "**Key Statistical Finding:** `Ship Mode` alone explains **67.37%** of reconstructed lead-time variance. "
+                "**Key Statistical Finding (Full Dataset — independent of sidebar filters):** `Ship Mode` alone explains **67.37%** of reconstructed lead-time variance. "
                 "Adding `current_factory` adds only **+0.06 pp**; `Region` adds **+0.10 pp**."
             )
     with c2:
@@ -103,7 +106,7 @@ with tab1:
         cinfo = eda["correlations"]["haversine_vs_reconstructed_lead_time"]
         st.info(
             f"Overall Pearson **r = {cinfo['pearson_r']:.5f}** (Spearman ρ = {cinfo['spearman_rho']:.5f}, "
-            f"sample shown: {len(sample_df):,} rows). Distance does **not** drive historical `Ship Date − Order Date`."
+            f"full dataset — scatter sample shown: {len(sample_df):,} rows). Distance does **not** drive historical `Ship Date − Order Date`."
         )
 
 with tab2:
@@ -185,7 +188,8 @@ with tab3:
     st.markdown(
         "> **Methodology Decision:** *Product clustering* is intentionally omitted because 15 SKUs "
         "(5 having ≤10 rows) lack sample depth or transit differentiation. Instead, we audit "
-        "**demand-weighted geospatial clustering** of states/provinces to test regional hub structure."
+        "**demand-weighted geospatial clustering** of states/provinces to test regional hub structure "
+        "(computed on the full dataset; independent of sidebar filters)."
     )
     if eda and "demand_zone_clustering" in eda:
         cl = eda["demand_zone_clustering"]
@@ -220,6 +224,75 @@ with tab3:
         st.dataframe(pd.DataFrame(cl["cluster_summary"]).round(2), width="stretch", hide_index=True)
 
 with tab4:
+    st.subheader("Route Performance Clustering & Congested Region–Product Combinations")
+    st.caption(
+        "K-Means clustering of `Factory → State/Province` routes (`n ≥ 10` orders) plus composite congestion profiling "
+        "for `Region × Product` pairs (`n ≥ 10` orders). Computed on the full dataset (`10,194` rows; independent of sidebar filters)."
+    )
+    if eda and "route_performance_clustering" in eda:
+        rc = eda["route_performance_clustering"]
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Routes Clustered (n≥10)", f"{rc['routes_clustered']}", f"{rc['routes_excluded_sparse']} sparse excluded")
+        m2.metric("Optimal k (K-Means)", f"{rc['best_k']}", f"Silhouette = {rc['best_silhouette']:.4f}")
+        slow_cnt = len(rc.get("consistently_slow_routes", []))
+        m3.metric("Slowest-Cluster Routes Shown", f"{slow_cnt}", "Top 15 sorted by latency")
+        rpc = eda.get("region_product_congestion", {})
+        m4.metric("Region×Product Combos", f"{rpc.get('combos_analyzed', 0)}", f"{rpc.get('combos_excluded_sparse', 0)} sparse excluded")
+
+        if rc["best_silhouette"] < 0.35:
+            st.info(
+                f"**Honest Separation Note:** Best Silhouette score is **{rc['best_silhouette']:.4f}** (weak geographic cluster separation). "
+                "This reinforces the ANOVA proof that reconstructed lead time varies mostly by `Ship Mode`, not physical route distance."
+            )
+
+        if rc.get("cluster_summary"):
+            st.markdown("#### Route Cluster Summary")
+            st.dataframe(pd.DataFrame(rc["cluster_summary"]), width="stretch", hide_index=True)
+
+            ra_df = pd.DataFrame(rc["route_assignments"])
+            fig_rc = px.scatter(
+                ra_df, x="mean_road_km", y="mean_lead_time",
+                size="orders", color="cluster_label",
+                hover_name="State/Province",
+                hover_data={"current_factory": True, "Region": True, "p90_lead_time": ":.2f", "slow_order_pct": ":.1f%", "orders": True},
+                labels={"mean_road_km": "Mean Est. Road Distance (km)", "mean_lead_time": "Mean Lead Time (days)", "cluster_label": "Cluster"},
+                title="Route Performance Clusters (Factory → State/Province)",
+            )
+            fig_rc.update_layout(height=360, margin=dict(l=20, r=20, t=35, b=20))
+            st.plotly_chart(fig_rc, width="stretch")
+
+        if rc.get("consistently_slow_routes"):
+            st.markdown("#### Consistently Slow Routes (Slowest Cluster, Top 15)")
+            sr_cols = ["current_factory", "Region", "State/Province", "orders", "units", "mean_lead_time", "p90_lead_time", "slow_order_pct", "mean_road_km"]
+            st.dataframe(pd.DataFrame(rc["consistently_slow_routes"])[sr_cols], width="stretch", hide_index=True)
+    else:
+        st.info("Run `python scripts/run_pipeline.py` to generate route performance clustering artifacts.")
+
+    st.divider()
+    if eda and "region_product_congestion" in eda:
+        rpc = eda["region_product_congestion"]
+        if rpc.get("top_congested"):
+            st.markdown("#### Congested Region × Product Combinations (Top 15)")
+            cg_df = pd.DataFrame(rpc["top_congested"]).copy()
+            cg_df["label"] = cg_df["Region"] + " · " + cg_df["canonical_product_name"]
+            fig_cg = px.bar(
+                cg_df.sort_values("congestion_score"),
+                x="congestion_score", y="label", orientation="h",
+                color="congestion_tier",
+                color_discrete_map={"High Congestion": BRAND_COLORS["danger"], "Moderate": BRAND_COLORS["warning"], "Low": BRAND_COLORS["success"]},
+                hover_data={"orders": True, "mean_lead_time": ":.2f", "p90_lead_time": ":.2f", "slow_order_pct": ":.1f%", "current_factory": True},
+                labels={"congestion_score": "Composite Congestion Score (0–100)", "label": ""},
+            )
+            fig_cg.update_layout(height=420, margin=dict(l=10, r=20, t=20, b=20))
+            st.plotly_chart(fig_cg, width="stretch")
+            cg_cols = ["Region", "canonical_product_name", "current_factory", "orders", "mean_lead_time", "p90_lead_time", "slow_order_pct", "mean_road_km", "congestion_score", "congestion_tier", "low_sample_flag"]
+            st.dataframe(cg_df[cg_cols], width="stretch", hide_index=True)
+            st.caption(
+                "Congestion Score weights mean lead time (30%), P90 lead time (20%), % orders ≥ 6 days (25%), and log order volume (25%). "
+                "Top scores reflect high-volume Standard Class corridors rather than proven route bottlenecks."
+            )
+
+with tab5:
     st.subheader("Top 15 Longest Demand-Weighted Lanes (Unit × Est. Road km, n ≥ 20)")
     lane_tbl = (
         df.groupby(["current_factory", "Region", "State/Province"], as_index=False)

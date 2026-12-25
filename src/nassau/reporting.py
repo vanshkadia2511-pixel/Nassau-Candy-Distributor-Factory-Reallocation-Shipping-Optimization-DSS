@@ -94,7 +94,17 @@ def run_solver_and_sensitivity_study(
         df, fac, pmap, pareto_cfg, alphas=[0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
     )
 
+    # Compute default GLOP break-even penalty dynamically for reporting accuracy
+    default_glop = solve_factory_allocation_mip(df, fac, pmap, formulations[0][1])
+    reassigned_u = float(default_glop["optimized"]["reassigned_units"])
+    break_even_pen = (
+        float(default_glop["optimized"]["modeled_cost_saving_usd"]) / reassigned_u
+        if reassigned_u > 0
+        else 0.0
+    )
+
     study = {
+        "default_break_even_penalty_usd_per_unit": round(break_even_pen, 4),
         "formulation_comparison": comp_rows,
         "sensitivity_matrix": sens_rows,
         "sloped_pareto_at_penalty_0_45": pareto_sloped,
@@ -129,7 +139,7 @@ Generated reproducibly via `python src/nassau/reporting.py` using Google OR-Tool
 
 {sens_md}
 
-*Key Insight:* Modeled net savings are positive across all three detour regimes at `$0.00–$0.50/u` transfer penalty, then taper sharply as transfer overhead approaches the `$0.60/u` break-even threshold.
+*Key Insight:* Modeled net savings are positive across all three detour regimes at `$0.00–$0.50/u` transfer penalty, then taper sharply as transfer overhead approaches the `${study['default_break_even_penalty_usd_per_unit']:.4f}/u` break-even threshold (at `detour = 1.30×`).
 
 ## 3. Speed-vs-Cost Pareto Frontier (`Reassignment Penalty = $0.45/unit`)
 
@@ -137,7 +147,7 @@ Generated reproducibly via `python src/nassau/reporting.py` using Google OR-Tool
 
 *Why Penalty Unlocks the Frontier:* When `penalty = $0.00/u`, freight cost scales strictly linearly with distance. Adding a realistic `$0.45/u` transition cost creates a genuine tradeoff between minimizing road km (`α → 1.0`) and minimizing total landed + transition cost (`α → 0.0`).
 """
-    out_path.write_text(text, encoding="utf-8")
+    out_path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def _df_to_md(df: pd.DataFrame) -> str:

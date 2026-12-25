@@ -15,15 +15,32 @@ def compute_kpi_bundle(
     opt_result: dict[str, Any],
     mc_result: dict[str, Any],
     model_q90_abs_error: float,
+    pred_lt_summary: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Compute the 4 audited KPIs with explicit evidence tiers and zero fabricated claims."""
+    """Compute the audited KPIs with explicit evidence tiers and zero fabricated claims."""
     if opt_result.get("status") not in ("OPTIMAL", "FEASIBLE"):
         return {
+            "lead_time_reduction_pct": 0.0,
+            "pred_lt_current_days": 0.0,
+            "pred_lt_optimized_days": 0.0,
             "distance_reduction_pct": 0.0,
+            "avg_km_saved_per_unit": 0.0,
             "profit_impact_stability_pct": 0.0,
+            "break_even_penalty_per_unit": 0.0,
             "scenario_confidence_score": 0.0,
+            "confidence_breakdown": {
+                "sample_support_pts_of_40": 0.0,
+                "observational_support_pts_of_40": 0.0,
+                "predictive_precision_pts_of_20": 0.0,
+            },
             "recommendation_coverage_sku_pct": 0.0,
             "recommendation_coverage_demand_pct": 0.0,
+            "high_evidence_sku_pct": 0.0,
+            "high_evidence_demand_pct": 0.0,
+            "covered_skus": 0,
+            "total_skus": int(df_all["Product ID"].nunique()) if not df_all.empty else 0,
+            "covered_units": 0.0,
+            "total_units": round(float(df_all["Units"].sum()), 1) if not df_all.empty else 0.0,
         }
 
     adf = pd.DataFrame(opt_result["assignments"])
@@ -46,9 +63,10 @@ def compute_kpi_bundle(
     )
     adf["obs_support"] = np.where(adf["reassigned"], 0.0, 1.0)
     w = adf["units"].to_numpy(dtype=float)
+    w_sum = float(w.sum())
 
-    sample_component = float(np.average(adf["sample_support"], weights=w)) * 40.0
-    obs_component = float(np.average(adf["obs_support"], weights=w)) * 40.0
+    sample_component = float(np.average(adf["sample_support"], weights=w)) * 40.0 if w_sum > 0 else 0.0
+    obs_component = float(np.average(adf["obs_support"], weights=w)) * 40.0 if w_sum > 0 else 0.0
     # 0.0 days error = 20 pts, >= 4.0 days error = 0 pts
     precision_component = max(0.0, 1.0 - model_q90_abs_error / 4.0) * 20.0
     confidence_score = round(sample_component + obs_component + precision_component, 1)
@@ -65,7 +83,11 @@ def compute_kpi_bundle(
         ].sum()
     )
 
+    lt_info = pred_lt_summary or {}
     return {
+        "lead_time_reduction_pct": round(float(lt_info.get("pred_lt_reduction_pct", 0.0)), 2),
+        "pred_lt_current_days": round(float(lt_info.get("pred_lt_current_days", 0.0)), 3),
+        "pred_lt_optimized_days": round(float(lt_info.get("pred_lt_optimized_days", 0.0)), 3),
         "distance_reduction_pct": round(distance_reduction_pct, 2),
         "avg_km_saved_per_unit": round(
             opt_result["baseline"]["avg_road_km_per_unit"]
@@ -86,4 +108,6 @@ def compute_kpi_bundle(
         "high_evidence_demand_pct": round(eligible_units / total_units * 100, 1) if total_units else 0.0,
         "covered_skus": covered_skus,
         "total_skus": total_skus,
+        "covered_units": round(covered_units, 1),
+        "total_units": round(total_units, 1),
     }

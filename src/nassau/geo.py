@@ -278,3 +278,188 @@ def evaluate_demand_zone_clustering(
         "cluster_summary": cluster_summary,
         "state_assignments": state_df.to_dict(orient="records"),
     }
+
+
+def evaluate_route_performance_clustering(
+    df: pd.DataFrame,
+    min_orders: int = 10,
+    k_range: range = range(2, 6),
+    random_state: int = 42,
+) -> dict:
+    """Cluster Factory -> State/Province routes by performance similarity (K-Means).
+
+    Directly identifies consistently slow routes and high-volume long-haul corridors
+    while transparently excluding ultra-sparse routes (< min_orders) from clustering.
+    """
+    routes = (
+        df.groupby(["current_factory", "Region", "State/Province"], as_index=False)
+        .agg(
+            orders=("Row ID", "count"),
+            units=("Units", "sum"),
+            sales=("Sales", "sum"),
+            gross_profit=("Gross Profit", "sum"),
+            mean_lead_time=("lead_time_days", "mean"),
+            std_lead_time=("lead_time_days", "std"),
+            p90_lead_time=("lead_time_days", lambda s: float(np.quantile(s, 0.90))),
+            slow_order_pct=("lead_time_days", lambda s: float((s >= 6).mean() * 100.0)),
+            mean_road_km=("est_road_km", "mean"),
+        )
+    )
+    routes["std_lead_time"] = routes["std_lead_time"].fillna(0.0)
+    eligible = routes[routes["orders"] >= min_orders].copy().reset_index(drop=True)
+    excluded_sparse = int(len(routes) - len(eligible))
+
+    if len(eligible) < max(k_range) + 1:
+        return {
+            "min_orders": int(min_orders),
+            "routes_clustered": int(len(eligible)),
+            "routes_excluded_sparse": excluded_sparse,
+            "best_k": 0,
+            "best_silhouette": 0.0,
+            "evaluations": [],
+            "cluster_summary": [],
+            "consistently_slow_routes": [],
+            "route_assignments": [],
+        }
+
+    feat_cols = ["mean_lead_time", "std_lead_time", "p90_lead_time", "mean_road_km", "orders"]
+    X = StandardScaler().fit_transform(eligible[feat_cols])
+
+    evaluations = []
+    best_sil = -1.0
+    best_k = 3
+    best_labels = None
+    for k in k_range:
+        km = KMeans(n_clusters=k, random_state=random_state, n_init=20)
+        labels = km.fit_predict(X)
+        sil = float(silhouette_score(X, labels))
+        db = float(davies_bouldin_score(X, labels))
+        evaluations.append(
+            {
+                "k": int(k),
+                "silhouette_score": round(sil, 4),
+                "davies_bouldin_index": round(db, 4),
+            }
+        )
+        if sil > best_sil:
+            best_sil = sil
+            best_k = k
+            best_labels = labels
+
+    eligible["cluster"] = best_labels
+    c_stats = (
+        eligible.groupby("cluster", as_index=False)
+        .agg(
+            n_routes=("State/Province", "count"),
+            orders=("orders", "sum"),
+            units=("units", "sum"),
+            mean_lead_time=("mean_lead_time", "mean"),
+            p90_lead_time=("p90_lead_time", "mean"),
+            slow_order_pct=("slow_order_pct", "mean"),
+            mean_road_km=("mean_road_km", "mean"),
+        )
+        .sort_values(["mean_lead_time", "p90_lead_time"], ascending=False)
+        .reset_index(drop=True)
+    )
+
+    label_map: dict[int, str] = {}
+    n_clusters = len(c_stats)
+    for idx, row in c_stats.iterrows():
+        cid = int(row["cluster"])
+        if idx == 0:
+            label_map[cid] = "Slowest / Highest-Latency Cluster"
+        elif idx == n_clusters - 1:
+            label_map[cid] = "Faster / Lower-Latency Cluster"
+        elif row["mean_road_km"] >= float(eligible["mean_road_km"].median()):
+            label_map[cid] = "Long-Haul / Moderate-Latency"
+        else:
+            label_map[cid] = "Moderate / Shorter-Haul Cluster"
+
+    eligible["cluster_label"] = eligible["cluster"].map(label_map)
+    c_stats["cluster_label"] = c_stats["cluster"].map(label_map)
+
+    slowest_cid = int(c_stats.iloc[0]["cluster"])
+    slow_routes = (
+        eligible[eligible["cluster"] == slowest_cid]
+        .sort_values(["mean_lead_time", "p90_lead_time", "orders"], ascending=[False, False, False])
+        .head(15)
+        .round(2)
+        .to_dict(orient="records")
+    )
+
+    return {
+        "min_orders": int(min_orders),
+        "features_used": feat_cols,
+        "routes_clustered": int(len(eligible)),
+        "routes_excluded_sparse": excluded_sparse,
+        "best_k": int(best_k),
+        "best_silhouette": round(float(best_sil), 4),
+        "evaluations": evaluations,
+        "cluster_summary": c_stats.round(2).to_dict(orient="records"),
+        "consistently_slow_routes": slow_routes,
+        "route_assignments": eligible.round(2).to_dict(orient="records"),
+    }
+
+
+def evaluate_region_product_congestion(
+    df: pd.DataFrame,
+    min_orders: int = 10,
+) -> dict:
+    """Profile Region x Product combinations to identify congested corridors."""
+    rp = (
+        df.groupby(["Region", "Product ID", "canonical_product_name", "current_factory"], as_index=False)
+        .agg(
+            orders=("Row ID", "count"),
+            units=("Units", "sum"),
+            sales=("Sales", "sum"),
+            gross_profit=("Gross Profit", "sum"),
+            mean_lead_time=("lead_time_days", "mean"),
+            std_lead_time=("lead_time_days", "std"),
+            p90_lead_time=("lead_time_days", lambda s: float(np.quantile(s, 0.90))),
+            slow_order_pct=("lead_time_days", lambda s: float((s >= 6).mean() * 100.0)),
+            mean_road_km=("est_road_km", "mean"),
+        )
+    )
+    rp["std_lead_time"] = rp["std_lead_time"].fillna(0.0)
+    rp["low_sample_flag"] = rp["orders"] < 30
+
+    eligible = rp[rp["orders"] >= min_orders].copy()
+    excluded_sparse = int(len(rp) - len(eligible))
+
+    if eligible.empty:
+        return {
+            "min_orders": int(min_orders),
+            "combos_analyzed": 0,
+            "combos_excluded_sparse": excluded_sparse,
+            "top_congested": [],
+            "all_eligible": [],
+        }
+
+    def _minmax(s: pd.Series) -> pd.Series:
+        span = float(s.max() - s.min())
+        return (s - s.min()) / span if span > 1e-12 else pd.Series(0.5, index=s.index)
+
+    eligible["congestion_score"] = (
+        0.30 * _minmax(eligible["mean_lead_time"])
+        + 0.20 * _minmax(eligible["p90_lead_time"])
+        + 0.25 * _minmax(eligible["slow_order_pct"])
+        + 0.25 * _minmax(np.log1p(eligible["orders"]))
+    ) * 100.0
+
+    # Tier labels relative to eligible distribution
+    q75 = float(eligible["congestion_score"].quantile(0.75))
+    q50 = float(eligible["congestion_score"].quantile(0.50))
+    eligible["congestion_tier"] = np.where(
+        eligible["congestion_score"] >= q75,
+        "High Congestion",
+        np.where(eligible["congestion_score"] >= q50, "Moderate", "Low"),
+    )
+    eligible = eligible.sort_values("congestion_score", ascending=False).round(2)
+
+    return {
+        "min_orders": int(min_orders),
+        "combos_analyzed": int(len(eligible)),
+        "combos_excluded_sparse": excluded_sparse,
+        "top_congested": eligible.head(15).to_dict(orient="records"),
+        "all_eligible": eligible.to_dict(orient="records"),
+    }

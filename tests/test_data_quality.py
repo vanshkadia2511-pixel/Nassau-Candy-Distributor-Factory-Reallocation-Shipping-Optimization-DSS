@@ -27,6 +27,12 @@ def test_clean_dataset_integrity():
     assert df["dest_lat"].notna().all()
     assert df["factory_lat"].notna().all()
 
+    # Ensure Tukey 1.5x IQR extreme lead-time outliers are flagged (not dropped from accounting totals)
+    assert "is_lead_time_outlier" in df.columns
+    oa = qr["outlier_audit"]
+    assert oa["lead_time_outlier_count"] == int(df["is_lead_time_outlier"].sum()) == 2
+    assert oa["lead_time_outlier_row_ids"] == [1699, 1700]
+
 
 def test_reference_tables_complete():
     fac, pmap = load_reference_tables()

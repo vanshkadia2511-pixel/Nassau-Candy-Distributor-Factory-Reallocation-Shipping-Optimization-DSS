@@ -27,7 +27,7 @@ st.set_page_config(page_title="ML Lead-Time Lab | Nassau Candy DSS", page_icon="
 inject_custom_css()
 
 df_all = load_orders_data()
-render_global_sidebar(df_all)
+df_filtered, _, _ = render_global_sidebar(df_all)
 _, _, ml, _ = load_all_summaries()
 preds = load_holdout_predictions()
 
@@ -38,12 +38,26 @@ if not ml or preds.empty:
     st.error("Model artifacts not found. Run `python scripts/run_pipeline.py` first.")
     st.stop()
 
+if len(df_filtered) < len(df_all):
+    st.caption(
+        "*Note: Sidebar filters are shown for navigation consistency; ML benchmarks and diagnostics below "
+        "always evaluate the precomputed **full-dataset** chronological holdout (`2021–2023 → 2024`).*"
+    )
+
 vs = ml["validation_strategy"]
+oh = ml.get("outlier_handling", {})
 st.info(
     f"**Validation Protocol:** Expanding-window `{vs['cv']}` + strict chronological holdout "
     f"(Train: **{vs['holdout_train_years']}**, `n={vs['train_rows']:,}` → Test: **{vs['holdout_test_year']}**, "
     f"`n={vs['test_rows']:,}`). Base-order overlap across split: **{vs['base_order_overlap']}**."
 )
+
+if oh:
+    st.caption(
+        f"**Outlier Handling ({oh.get('method', 'Tukey 1.5x IQR')}):** Bounds = `[{oh.get('iqr_lower_bound_days', 0)}, {oh.get('iqr_upper_bound_days', 8)}]` days · "
+        f"Removed **{oh.get('extreme_outliers_removed', 0)}** extreme outlier rows from ML training matrix "
+        f"(`{oh.get('modeling_rows', 0):,}` modeling rows vs. `{oh.get('raw_rows', 0):,}` total accounting rows preserved)."
+    )
 
 # Model Comparison Table
 rows = []
@@ -60,17 +74,22 @@ for name, res in ml["models"].items():
     })
 cmp_df = pd.DataFrame(rows).sort_values("Holdout RMSE (d)")
 
-c1, c2, c3 = st.columns(3)
-c1.metric("Best Holdout Model", ml["best_model_holdout"])
-c2.metric("RMSE Lift vs. Baseline", f"{ml['rmse_improvement_over_baseline_days']:.4f} d")
-c3.metric("Excluded Leakage Columns", f"{len(ml['features']['excluded_leakage_columns'])}")
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("Best Overall Holdout", ml["best_model_holdout"])
+c2.metric("Best Client ML Model", ml.get("best_ml_model_holdout", "Linear Regression"), "LR / RF / GBR")
+c3.metric("RMSE Lift vs. Baseline", f"{ml['rmse_improvement_over_baseline_days']:.4f} d")
+c4.metric("Outliers Removed (ML)", f"{oh.get('extreme_outliers_removed', 0)}", f"{len(ml['features']['excluded_leakage_columns'])} leak cols excluded")
 
 st.subheader("Model Comparison (5-Fold TimeSeriesSplit & 2024 Chronological Holdout)")
 st.dataframe(cmp_df, width="stretch", hide_index=True)
+if ml.get("selection_criterion"):
+    st.success(f"**Model Selection Criterion (Accuracy + Interpretability):** {ml['selection_criterion']}")
 st.caption(ml["scientific_interpretation"])
 
 # Model selector for diagnostics
-sel_model = st.selectbox("Inspect Model Diagnostics", options=list(ml["models"].keys()), index=3)
+model_names = list(ml["models"].keys())
+default_idx = model_names.index(ml["best_ml_model_holdout"]) if ml.get("best_ml_model_holdout") in model_names else 0
+sel_model = st.selectbox("Inspect Model Diagnostics", options=model_names, index=default_idx)
 safe_col = "pred_" + sel_model.lower().replace(" ", "_").replace("-", "_")
 m_info = ml["models"][sel_model]
 

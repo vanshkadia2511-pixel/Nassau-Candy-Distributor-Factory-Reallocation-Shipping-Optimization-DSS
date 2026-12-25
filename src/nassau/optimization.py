@@ -9,8 +9,9 @@ import numpy as np
 import pandas as pd
 from ortools.linear_solver import pywraplp
 
-from nassau.config import ScenarioConfig
-from nassau.geo import compute_state_factory_distance_matrix
+from nassau.config import MIN_SAMPLE_HIGH_CONFIDENCE, ScenarioConfig
+from nassau.geo import compute_state_factory_distance_matrix, haversine_km
+from nassau.modeling import ALL_FEATURES
 
 logger = logging.getLogger(__name__)
 
@@ -467,11 +468,97 @@ def compute_pareto_frontier(
     return points
 
 
+def predict_lead_times_for_factory(
+    df: pd.DataFrame,
+    factory_coords: pd.DataFrame,
+    model_pipeline: Any,
+    target_factory: str,
+) -> np.ndarray:
+    """Predict expected shipping lead time if rows in df shipped from target_factory."""
+    f_row = factory_coords.loc[factory_coords["factory"] == target_factory]
+    if f_row.empty:
+        raise ValueError(f"Unknown factory: {target_factory}")
+    flat = float(f_row["latitude"].iloc[0])
+    flon = float(f_row["longitude"].iloc[0])
+
+    X_sim = df[ALL_FEATURES].copy()
+    X_sim["current_factory"] = target_factory
+    X_sim["haversine_km"] = haversine_km(
+        flat,
+        flon,
+        df["dest_lat"].to_numpy(dtype=float),
+        df["dest_lon"].to_numpy(dtype=float),
+    )
+    return np.asarray(model_pipeline.predict(X_sim), dtype=float)
+
+
+def evaluate_optimization_lead_times(
+    df: pd.DataFrame,
+    opt_result: dict[str, Any],
+    factory_coords: pd.DataFrame,
+    model_pipeline: Any,
+) -> dict[str, float]:
+    """Compare unit-weighted ML-predicted lead time: current vs. recommended assignments."""
+    if df.empty or opt_result.get("status") not in ("OPTIMAL", "FEASIBLE") or model_pipeline is None:
+        return {
+            "pred_lt_current_days": 0.0,
+            "pred_lt_optimized_days": 0.0,
+            "pred_lt_saved_days": 0.0,
+            "pred_lt_reduction_pct": 0.0,
+        }
+
+    # Baseline ML prediction across all rows using actual current factory
+    cur_preds = np.asarray(model_pipeline.predict(df[ALL_FEATURES]), dtype=float)
+    weights = df["Units"].to_numpy(dtype=float)
+    cur_mean = float(np.average(cur_preds, weights=weights)) if weights.sum() > 0 else 0.0
+
+    # Precompute prediction per (Product ID, State/Province, recommended_factory)
+    adf = pd.DataFrame(opt_result["assignments"])
+    total_units = 0.0
+    weighted_opt_lt = 0.0
+    for rec_fac, grp in adf.groupby("recommended_factory"):
+        sub_keys = grp[["Product ID", "State/Province", "units"]].copy()
+        lane_rows = df.merge(sub_keys[["Product ID", "State/Province"]].drop_duplicates(), on=["Product ID", "State/Province"], how="inner")
+        if lane_rows.empty:
+            continue
+        preds = predict_lead_times_for_factory(lane_rows, factory_coords, model_pipeline, str(rec_fac))
+        lane_tmp = lane_rows[["Product ID", "State/Province", "Units"]].copy()
+        lane_tmp["units_row"] = lane_tmp["Units"].to_numpy(dtype=float)
+        lane_tmp["w_pred"] = preds * lane_tmp["units_row"]
+        lane_agg = lane_tmp.groupby(["Product ID", "State/Province"], as_index=False).agg(
+            w_pred=("w_pred", "sum"),
+            tot_units=("units_row", "sum"),
+        )
+        lane_fallback = lane_tmp.assign(pred_lt=preds).groupby(["Product ID", "State/Province"], as_index=False)["pred_lt"].mean()
+        lane_agg = lane_agg.merge(lane_fallback.rename(columns={"pred_lt": "mean_pred"}), on=["Product ID", "State/Province"], how="left")
+        lane_agg["pred_lt"] = np.where(
+            lane_agg["tot_units"] > 0,
+            lane_agg["w_pred"] / lane_agg["tot_units"],
+            lane_agg["mean_pred"],
+        )
+        merged = sub_keys.merge(lane_agg[["Product ID", "State/Province", "pred_lt"]], on=["Product ID", "State/Province"], how="left")
+        merged["pred_lt"] = merged["pred_lt"].fillna(cur_mean)
+        weighted_opt_lt += float((merged["units"] * merged["pred_lt"]).sum())
+        total_units += float(merged["units"].sum())
+
+    opt_mean = weighted_opt_lt / total_units if total_units > 0 else cur_mean
+    saved = cur_mean - opt_mean
+    red_pct = (saved / cur_mean * 100.0) if cur_mean > 1e-9 else 0.0
+    return {
+        "pred_lt_current_days": _clean_zero(cur_mean, 4),
+        "pred_lt_optimized_days": _clean_zero(opt_mean, 4),
+        "pred_lt_saved_days": _clean_zero(saved, 4),
+        "pred_lt_reduction_pct": _clean_zero(red_pct, 2),
+    }
+
+
 def simulate_single_product_reassignment(
     df: pd.DataFrame,
     factory_coords: pd.DataFrame,
     product_id: str,
     config: ScenarioConfig,
+    model_pipeline: Any = None,
+    full_sku_order_count: int | None = None,
 ) -> pd.DataFrame:
     """Compare keeping one Product ID at its current factory vs. moving it to every other factory."""
     sub = df[df["Product ID"] == product_id]
@@ -483,6 +570,7 @@ def simulate_single_product_reassignment(
     )
     cur_factory = str(sub["current_factory"].iloc[0])
     total_units = float(sub["Units"].sum())
+    sku_orders = int(full_sku_order_count) if full_sku_order_count is not None else int(len(sub))
     state_units = sub.groupby("State/Province")["Units"].sum().to_dict()
     rate = config.freight_cost_per_unit_1000km / 1000.0
 
@@ -491,6 +579,10 @@ def simulate_single_product_reassignment(
         for _, r in dist_mat[dist_mat["factory"] == cur_factory].iterrows()
     )
     cur_freight = cur_unit_km * rate
+    cur_pred_lt: float | None = None
+    if model_pipeline is not None:
+        cur_preds = predict_lead_times_for_factory(sub, factory_coords, model_pipeline, cur_factory)
+        cur_pred_lt = float(np.average(cur_preds, weights=sub["Units"].to_numpy(dtype=float))) if total_units > 0 else float(cur_preds.mean())
 
     rows = []
     for fac in sorted(factory_coords["factory"].unique().tolist()):
@@ -503,13 +595,24 @@ def simulate_single_product_reassignment(
         penalty = total_units * config.allow_cross_factory_penalty_usd if fac != cur_factory else 0.0
         net_saving = cur_freight - freight - penalty
         dist_red_pct = (cur_unit_km - unit_km) / cur_unit_km * 100 if cur_unit_km > 0 else 0.0
-        rows.append(
+
+        row: dict[str, Any] = {
+            "factory": fac,
+            "is_current": fac == cur_factory,
+            "avg_road_km_per_unit": _clean_zero(unit_km / total_units, 1) if total_units else 0.0,
+            "total_unit_road_km": _clean_zero(unit_km, 0),
+            "distance_reduction_pct": _clean_zero(dist_red_pct, 2),
+        }
+        if model_pipeline is not None and cur_pred_lt is not None:
+            fac_preds = predict_lead_times_for_factory(sub, factory_coords, model_pipeline, fac)
+            fac_pred_lt = float(np.average(fac_preds, weights=sub["Units"].to_numpy(dtype=float))) if total_units > 0 else float(fac_preds.mean())
+            lt_delta = cur_pred_lt - fac_pred_lt
+            row["pred_lead_time_days"] = _clean_zero(fac_pred_lt, 3)
+            row["pred_lt_reduction_days"] = _clean_zero(lt_delta, 4)
+            row["pred_lt_reduction_pct"] = _clean_zero((lt_delta / cur_pred_lt * 100.0) if cur_pred_lt > 1e-9 else 0.0, 2)
+
+        row.update(
             {
-                "factory": fac,
-                "is_current": fac == cur_factory,
-                "avg_road_km_per_unit": _clean_zero(unit_km / total_units, 1) if total_units else 0.0,
-                "total_unit_road_km": _clean_zero(unit_km, 0),
-                "distance_reduction_pct": _clean_zero(dist_red_pct, 2),
                 "modeled_freight_usd": _clean_zero(freight + penalty, 2),
                 "net_cost_saving_usd": _clean_zero(net_saving, 2),
                 "break_even_transfer_usd_per_unit": _clean_zero(
@@ -517,10 +620,136 @@ def simulate_single_product_reassignment(
                 )
                 if fac != cur_factory and total_units > 0
                 else 0.0,
+                "risk_level": (
+                    "Low (Observed)"
+                    if fac == cur_factory
+                    else ("High (Sparse SKU)" if sku_orders < MIN_SAMPLE_HIGH_CONFIDENCE else "Medium (Extrapolated)")
+                ),
                 "evidence_status": "Observed (Historical)" if fac == cur_factory else "Extrapolated (0 Obs)",
             }
         )
+        rows.append(row)
     return pd.DataFrame(rows).sort_values("avg_road_km_per_unit")
+
+
+def build_top_n_recommendations(
+    df_all: pd.DataFrame,
+    opt_result: dict[str, Any],
+    factory_coords: pd.DataFrame,
+    config: ScenarioConfig,
+    model_pipeline: Any = None,
+    top_n: int = 10,
+    df_lanes: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Rank reassigned factory options by lead-time/distance gain, risk reduction, and profit impact."""
+    if opt_result.get("status") not in ("OPTIMAL", "FEASIBLE"):
+        return pd.DataFrame()
+    adf = pd.DataFrame(opt_result["assignments"])
+    re_only = adf[adf["reassigned"]].copy()
+    if re_only.empty:
+        return pd.DataFrame()
+
+    lane_source = df_lanes if df_lanes is not None else df_all
+
+    sku_stats = (
+        df_all.groupby("Product ID", as_index=False)
+        .agg(
+            sku_orders=("Row ID", "count"),
+            sku_sales=("Sales", "sum"),
+            sku_gp=("Gross Profit", "sum"),
+        )
+    )
+    sku_stats["gross_margin_pct"] = np.where(
+        sku_stats["sku_sales"] > 0, sku_stats["sku_gp"] / sku_stats["sku_sales"] * 100.0, 0.0
+    )
+
+    re_only = re_only.merge(sku_stats[["Product ID", "sku_orders", "gross_margin_pct"]], on="Product ID", how="left")
+    re_only["dist_reduction_pct"] = np.where(
+        re_only["current_road_km"] > 0,
+        (re_only["current_road_km"] - re_only["recommended_road_km"]) / re_only["current_road_km"] * 100.0,
+        0.0,
+    )
+
+    # Optional ML predicted lead-time delta per reassigned lane (vectorized per factory)
+    if model_pipeline is not None:
+        def _lane_weighted_lt_by_factory(factory_col: str, out_col: str) -> pd.DataFrame:
+            chunks: list[pd.DataFrame] = []
+            for fac_name, grp in re_only.groupby(factory_col):
+                keys = grp[["Product ID", "State/Province"]].drop_duplicates()
+                lane_rows = lane_source.merge(keys, on=["Product ID", "State/Province"], how="inner")
+                if lane_rows.empty:
+                    continue
+                preds = predict_lead_times_for_factory(lane_rows, factory_coords, model_pipeline, str(fac_name))
+                tmp = lane_rows[["Product ID", "State/Province", "Units"]].copy()
+                tmp["units_row"] = tmp["Units"].to_numpy(dtype=float)
+                tmp["w_pred"] = preds * tmp["units_row"]
+                tmp["pred_lt"] = preds
+                agg = tmp.groupby(["Product ID", "State/Province"], as_index=False).agg(
+                    w_pred=("w_pred", "sum"),
+                    tot_units=("units_row", "sum"),
+                    mean_pred=("pred_lt", "mean"),
+                )
+                agg[out_col] = np.where(agg["tot_units"] > 0, agg["w_pred"] / agg["tot_units"], agg["mean_pred"])
+                agg[factory_col] = fac_name
+                chunks.append(agg[["Product ID", "State/Province", factory_col, out_col]])
+            if not chunks:
+                return pd.DataFrame(columns=["Product ID", "State/Province", factory_col, out_col])
+            return pd.concat(chunks, ignore_index=True)
+
+        cur_lt_df = _lane_weighted_lt_by_factory("current_factory", "pred_lt_current_d")
+        rec_lt_df = _lane_weighted_lt_by_factory("recommended_factory", "pred_lt_recommended_d")
+        re_only = re_only.merge(cur_lt_df, on=["Product ID", "State/Province", "current_factory"], how="left")
+        re_only = re_only.merge(rec_lt_df, on=["Product ID", "State/Province", "recommended_factory"], how="left")
+        re_only["pred_lt_reduction_pct"] = np.where(
+            re_only["pred_lt_current_d"].notna() & (re_only["pred_lt_current_d"] > 1e-9),
+            (re_only["pred_lt_current_d"] - re_only["pred_lt_recommended_d"]) / re_only["pred_lt_current_d"] * 100.0,
+            0.0,
+        ).round(2)
+        re_only["pred_lt_current_d"] = re_only["pred_lt_current_d"].round(3)
+        re_only["pred_lt_recommended_d"] = re_only["pred_lt_recommended_d"].round(3)
+
+    # Risk score (0-1, higher = safer / lower risk): sample depth + healthy gross margin + positive saving
+    re_only["sample_score"] = re_only["sku_orders"].map(lambda n: min(1.0, float(n) / MIN_SAMPLE_HIGH_CONFIDENCE))
+    re_only["margin_score"] = np.clip(re_only["gross_margin_pct"] / 65.0, 0.0, 1.0)
+    re_only["positive_saving_score"] = np.where(re_only["freight_saved_usd"] > 0, 1.0, 0.0)
+    re_only["risk_safety_score"] = (
+        0.50 * re_only["sample_score"]
+        + 0.25 * re_only["margin_score"]
+        + 0.25 * re_only["positive_saving_score"]
+    )
+
+    def _norm01(s: pd.Series) -> pd.Series:
+        lo, hi = float(s.min()), float(s.max())
+        return (s - lo) / (hi - lo) if hi - lo > 1e-12 else pd.Series(0.5, index=s.index)
+
+    alpha = float(np.clip(config.alpha_speed, 0.0, 1.0))
+    w_speed = 0.50 * alpha + 0.15
+    w_profit = 0.50 * (1.0 - alpha) + 0.15
+    w_risk = 0.20
+
+    re_only["composite_score"] = (
+        (w_speed * _norm01(re_only["dist_reduction_pct"])
+         + w_profit * _norm01(re_only["freight_saved_usd"])
+         + w_risk * re_only["risk_safety_score"]) * 100.0
+    ).round(1)
+
+    re_only["risk_tier"] = np.where(
+        re_only["sku_orders"] < MIN_SAMPLE_HIGH_CONFIDENCE,
+        "High Risk (Sparse SKU)",
+        np.where(
+            re_only["freight_saved_usd"] <= 0,
+            "High Risk (Negative Saving)",
+            np.where(
+                re_only["gross_margin_pct"] < 20.0,
+                "High Risk (Low Margin SKU)",
+                "Medium Risk (Extrapolated)",
+            ),
+        ),
+    )
+
+    ranked = re_only.sort_values(["composite_score", "freight_saved_usd"], ascending=[False, False]).head(top_n).copy()
+    ranked.insert(0, "rank", range(1, len(ranked) + 1))
+    return ranked
 
 
 def run_monte_carlo_profit_stability(
